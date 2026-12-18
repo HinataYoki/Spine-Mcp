@@ -1,0 +1,4 @@
+interface:
+  display_name: "Spine 编辑器动画助手"
+  short_description: "在 Spine 4.3 中分析绑定、制作动作、调整曲线并验证实际表现"
+  default_prompt: "用 $spine-editor 分析这个 Spine 工程的绑定和已有动作，找出适合打键的控制骨，先给出制作方案，不写入工程。"

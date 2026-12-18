@@ -56,9 +56,15 @@ npm run build
 
 可以直接这样说：
 
-> 读取 F:\spine-mcp\DFY\DFY.spine，检查骨架和 IK。基于 idle 做一个轻微低头发呆的草稿，使用新动画名，先 dry-run，再预览和写入。
+> 读取 F:\spine-mcp\DFY\DFY.spine，检查骨架和 IK。基于 idle 做一个轻微低头发呆的草稿，使用新动画名。先 dry-run，再写入 staging 副本并渲染预览，保留原件。
 
 动画写入工具默认 `apply: false`。加上 `apply: true` 后会建立备份，通过官方 CLI 仅导入目标动画，再回读核对。编辑器打开时默认写入 staging 副本；根据返回路径打开副本或执行 Import Project，才能在编辑器中看到结果。
+
+## Spine Editor Skill
+
+[spine-editor](skills/spine-editor/SKILL.md) 提供编辑器操作、绑定诊断、动作设计和 MCP 验收指南。将整个 `skills/spine-editor` 目录放到 Codex 的技能目录后，可在新会话中用 `$spine-editor` 指定使用。
+
+需要预测关节或骨尖的运动时，可用[只读试算](skills/spine-editor/references/probe.md)比较源动作与候选关键帧。脚本需要本仓库的构建产物。执行 `npm run build` 后可用 `node --test scripts/test-editor-skill.mjs` 运行回归测试。
 
 ## 文档
 
