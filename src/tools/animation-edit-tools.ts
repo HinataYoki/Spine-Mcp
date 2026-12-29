@@ -5,12 +5,12 @@ import type { SpineCli } from "../spine/cli.js";
 import { editAnimation, type KeyframeEdit } from "../spine/keyframes.js";
 import { loadProject, pickSkeleton, UserError } from "../spine/project.js";
 import { addAnimation } from "../spine/write.js";
-import { guarded, json } from "./util.js";
+import { guarded, json, livePreview } from "./util.js";
 
 export function registerAnimationEditTools(server: McpServer, config: Config, cli: SpineCli) {
   server.registerTool("spine_edit_animation", {
     title: "Copy and edit animation keyframes",
-    description: "Copies source to name, edits timelines in order, then uses backed-up CLI import and readback verification. Dry-run by default. edits:[] duplicates. path is JSON segments, e.g. ['bones','head','rotate']; times are seconds. set replaces whole keys at matching times. easing is normalized; raw key.curve is absolute Spine 4.3. See docs/USAGE.md#keyframe-editing.",
+    description: "Copy source and edit in order. [] duplicates. Path e.g. ['bones','head','rotate']. set replaces whole keys at matching seconds. Normalized easing, absolute key.curve. Dry-run and apply as in spine_add_animation. See docs/USAGE.md#keyframe-editing.",
     inputSchema: {
       project: z.string(), skeleton: z.string().optional(), source: z.string(), name: z.string(),
       edits: z.array(z.object({
@@ -20,7 +20,7 @@ export function registerAnimationEditTools(server: McpServer, config: Config, cl
         times: z.array(z.number().nonnegative()).optional(),
         easing: z.union([z.string(), z.array(z.number())]).optional(),
       })),
-      apply: z.boolean().optional(), replace: z.boolean().optional(),
+      livePreview, apply: z.boolean().optional(), replace: z.boolean().optional(),
       loopAnimations: z.array(z.string()).optional(),
       editor: z.enum(["auto", "staging", "inPlace"]).optional(),
       stagingPath: z.string().optional(), allowUpgrade: z.boolean().optional(),

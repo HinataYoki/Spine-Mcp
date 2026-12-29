@@ -18,6 +18,37 @@
 
 默认只有 15 个常用动画工具。需要下文的转移、素材、视频、物理 QA、运行时导出或 Unity 等扩展功能时，设置 `SPINE_MCP_TOOLSET=all` 并重启 MCP。完整参数参考对应全部工具模式。
 
+## Live preview
+
+在 Spine 4.3 中查看每轮试改，适合调姿势和节奏。需要已授权的 Spine CLI、可打包的 Images 目录和支持 WebGL 的本机 Chrome（也可以用 `CHROME_BIN` 指定）。更新插件后重新构建并重启 MCP 服务，让客户端重新加载参数。
+
+1. 使用 `spine_edit_animation` 试改 DFY 的头部旋转。也可在 `spine_add_animation`、`spine_generate_animation`、`spine_derive_animation` 使用同一参数。
+
+```json
+{
+  "project": "F:\\spine-mcp\\DFY\\DFY.spine",
+  "source": "idle",
+  "name": "preview-dfy",
+  "edits": [{
+    "op": "set",
+    "path": ["bones", "头", "rotate"],
+    "keys": [{"time":0,"value":-9},{"time":1,"value":0},{"time":4,"value":-9}]
+  }],
+  "livePreview": true,
+  "apply": false
+}
+```
+
+2. 在 Spine 打开返回的 `livePreview.project`，切到「动画」并选择 `preview`，可播放或停在某一帧。将两个 `-9` 改为 `12` 后重发完整请求。每次从磁盘上的源动画开始，之前的试改不会叠加。若校验有错误，先检查 `issues`，窗口仍显示上一版。
+3. 同一工作目录、源工程、骨架、时长共用预览，换动作名也会刷新该窗口。改变时长后查看返回路径，路径不同就打开对应工程。`reused` 表示复用了预览工程，`changedFrames` 是实际替换的图片数，均不代表编辑器已完成刷新。
+4. 满意后保留完整参数，移除 `livePreview` 并设置 `apply: true`。按返回的 `staged.importSteps` 导入真正的动画。预览工程只用来观看，无需保存或导回原件。
+
+首次会缓存源工程、打包图集并生成独立工程。缓存有效时，重复请求只需在本机渲染候选动画，刷新有变化的 PNG。原工程重新保存、素材变更或缓存失效时会重新准备数据。缓存位于 MCP 工作目录的 `live-preview/`，关闭相关预览后可清理。
+
+仅显示默认皮肤，按 512 × 512 透明画面采样，目标每秒 12 帧，含末帧最多 73 张，最长 60 秒。长动作会降低采样率。运动范围较大时镜头会缩放。图片逐张更新，播放中可能短暂看到两版混合。物理、混合模式、快速动作请用原生渲染复核。工具无法读取未保存的编辑器内容。
+
+可运行 `npm run test:spine -- tests/live-preview.test.ts` 验证 DFY 预览回读、连续试改和原件保护。
+
 ## 生成简单动作
 
 写入工具默认 dry-run，只检查计划。检查返回的摘要和问题后，将同一请求改为 `apply: true`。优先使用新名字，替换同名动画需要额外传 `replace: true`。

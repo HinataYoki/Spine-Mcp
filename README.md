@@ -50,7 +50,7 @@ npm run build
 
 1. 提供 `.spine` 工程路径，让 AI 检查骨架、约束和现有动画。
 2. 描述动作目标、时长、幅度和循环要求，先生成新名字的草稿。
-3. 用局部关键帧编辑调整转折和停顿，再渲染预览。
+3. 用局部关键帧编辑调整转折和停顿。要在 Spine 里连续看效果，可用 [livePreview 预览](docs/USAGE.md#live-preview)。
 4. 在 Spine 中导入新动画，调整曲线、姿势和附件形变。
 5. 检查循环与混合后，导出给游戏使用。
 
@@ -58,7 +58,9 @@ npm run build
 
 > 读取 F:\spine-mcp\DFY\DFY.spine，检查骨架和 IK。基于 idle 做一个轻微低头发呆的草稿，使用新动画名。先 dry-run，再写入 staging 副本并渲染预览，保留原件。
 
-动画写入工具默认 `apply: false`。加上 `apply: true` 后会建立备份，通过官方 CLI 仅导入目标动画，再回读核对。编辑器打开时默认写入 staging 副本；根据返回路径打开副本或执行 Import Project，才能在编辑器中看到结果。
+动画写入工具默认 `apply: false`。用 `livePreview: true` 试改时，打开一次返回的独立预览工程，在动画模式选择 `preview`。同一骨架、同一时长的后续试改会自动刷新画面。预览使用序列帧，原工程的关键帧保持不变。
+
+定稿时去掉 `livePreview` 并传 `apply: true`。工具会建立备份，通过官方 CLI 仅导入目标动画，再回读核对。编辑器打开时默认写入 staging 副本。要继续编辑骨骼关键帧，请打开副本或执行 Import Project。
 
 ## Spine Editor Skill
 
@@ -71,6 +73,7 @@ npm run build
 | 文档 | 用途 |
 | --- | --- |
 | [使用指南](docs/USAGE.md) | 检查工程、生成草稿、编辑关键帧、预览和人工接手 |
+| [GitHub MCP 调研](research/08-editor-preview.md) | Spine、Blender 和 Unity 的编辑器集成方式与选型 |
 | [工具参考](docs/REFERENCE.md) | 39 个工具的用途、路径格式、参数与环境变量 |
 | [参数参考](docs/TOOL_SCHEMAS.json) | MCP 工具的完整参数定义 |
 

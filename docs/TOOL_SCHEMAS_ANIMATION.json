@@ -460,7 +460,7 @@
     {
       "name": "spine_add_animation",
       "title": "Add animation to project",
-      "description": "Adds one Spine 4.3 JSON animation to a .spine project. Dry-run validates against the skeleton; apply backs up, imports only this animation through the CLI, re-exports, verifies and rolls back on any mismatch. Existing names need replace; prefer a new name. Times in seconds; rotate uses `value`; bezier `curve` is absolute [cx1,cy1,cx2,cy2] per channel.",
+      "description": "Validate Spine 4.3 animation JSON. apply backs up, imports one clip, verifies and rolls back on mismatch. Existing names need replace. Seconds, rotate.value in degrees, absolute Bezier [cx1,cy1,cx2,cy2] per channel.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -492,6 +492,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "livePreview": {
+            "description": "Dry-run only. Refresh a separate Spine image sequence.",
+            "type": "boolean"
           },
           "editor": {
             "type": "string",
@@ -527,7 +531,7 @@
     {
       "name": "spine_derive_animation",
       "title": "Derive animation variant",
-      "description": "Builds a new animation from an existing one with ops applied in order on the server, then adds it like spine_add_animation (validated, backed up, verified; dry-run unless apply). Ops: docs/USAGE.md#derive-operations.",
+      "description": "Transform source with ordered ops. Dry-run and apply as in spine_add_animation. See docs/USAGE.md#derive-operations.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1091,6 +1095,10 @@
               "type": "string"
             }
           },
+          "livePreview": {
+            "description": "Dry-run only. Refresh a separate Spine image sequence.",
+            "type": "boolean"
+          },
           "editor": {
             "type": "string",
             "enum": [
@@ -1126,7 +1134,7 @@
     {
       "name": "spine_generate_animation",
       "title": "Generate animation from the rig",
-      "description": "Generate a named animation draft. Fill the object matching type; missing controls return suggestions. Dry-run by default; apply uses verified CLI animation import and backup. Types include breathe, blink, gaze, lookAt, sway, settle, followThrough, walk, blocking, turn, squash, lipSync. Seconds/degrees/skeleton units. See docs/USAGE.md#generate-options.",
+      "description": "Fill the object matching type. Missing controls return suggestions. Seconds/degrees/skeleton units. Dry-run and apply as in spine_add_animation. See docs/USAGE.md#generate-options.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2152,6 +2160,10 @@
           "replace": {
             "type": "boolean"
           },
+          "livePreview": {
+            "description": "Dry-run only. Refresh a separate Spine image sequence.",
+            "type": "boolean"
+          },
           "editor": {
             "type": "string",
             "enum": [
@@ -2245,7 +2257,7 @@
     {
       "name": "spine_edit_animation",
       "title": "Copy and edit animation keyframes",
-      "description": "Copies source to name, edits timelines in order, then uses backed-up CLI import and readback verification. Dry-run by default. edits:[] duplicates. path is JSON segments, e.g. ['bones','head','rotate']; times are seconds. set replaces whole keys at matching times. easing is normalized; raw key.curve is absolute Spine 4.3. See docs/USAGE.md#keyframe-editing.",
+      "description": "Copy source and edit in order. [] duplicates. Path e.g. ['bones','head','rotate']. set replaces whole keys at matching seconds. Normalized easing, absolute key.curve. Dry-run and apply as in spine_add_animation. See docs/USAGE.md#keyframe-editing.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2325,6 +2337,10 @@
                 "path"
               ]
             }
+          },
+          "livePreview": {
+            "description": "Dry-run only. Refresh a separate Spine image sequence.",
+            "type": "boolean"
           },
           "apply": {
             "type": "boolean"

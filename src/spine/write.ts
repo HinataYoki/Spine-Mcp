@@ -7,6 +7,7 @@ import { EDITOR_OPEN_NOTE, EDITOR_UNKNOWN_NOTE, editorStatus, useStaging, type E
 import { resolveStagingPath, stagedWrite, stagingLockKey } from "./staging.js";
 import { parseProjectInfo } from "./info.js";
 import { compareAnimationAcrossDocs, compareAnimations, exportsEqual } from "./compare.js";
+import type { LivePreview } from "./live-preview.js";
 import { summarizeAnimation, type AnimationSummary } from "./inspect.js";
 import { assertInputPath, exportCacheDir, loadProject, pickSkeleton, pruneDir, UserError } from "./project.js";
 import { loadSkeletonData } from "./runtime.js";
@@ -22,6 +23,8 @@ export interface AddAnimationOptions {
   animation: AnimationJson;
   /** false (default) = dry-run: validate and report, touch nothing. */
   apply?: boolean;
+  /** Opt-in dry-run output in the MCP cache. */
+  livePreview?: boolean;
   /** Replace an existing animation with the same name (otherwise refused). */
   replace?: boolean;
   /** Animations that must loop cleanly, passed to the validator. */
@@ -54,6 +57,7 @@ export interface AddAnimationResult {
   issues: Issue[];
   /** Errors that already existed in the project (reported, not blocking). */
   preexistingErrors: number;
+  livePreview?: LivePreview;
   backup?: BackupEntry;
   verification?: Verification;
   cli?: { seconds: number; lines: string[] };
@@ -78,6 +82,7 @@ const EDITOR_NOTE = "If this project is open in the Spine editor, reopen it befo
  */
 export async function addAnimation(config: Config, cli: SpineCli, o: AddAnimationOptions): Promise<AddAnimationResult> {
   assertInputPath(o.project, [".spine"]);
+  if (o.livePreview && o.apply) throw new UserError("livePreview requires apply: false. Omit livePreview when committing keys.");
   const base = { tool: o.trace?.tool ?? "spine_add_animation", detail: o.trace?.detail, animation: o.name.trim() };
   try {
     const r = await addAnimationTraced(config, cli, o);
@@ -197,7 +202,11 @@ export async function addAnimationLocked(config: Config, cli: SpineCli, o: AddAn
   };
   const blocking = mine.filter((i) => i.severity === "error");
   if (!o.apply) {
-    result.notes.push(blocking.length ? "Fix the errors before applying." : "Dry-run only. Call again with apply: true to write it (a backup is made first).");
+    if (o.livePreview && !blocking.length) {
+      const { publishPreview } = await import("./live-preview.js");
+      result.livePreview = await publishPreview(config, cli, o.project, target.name, candidate, name, result.summary.duration, cacheKey);
+    }
+    result.notes.push(blocking.length ? "Fix the errors before applying." : "Dry-run only. Call again without livePreview and with apply: true to write it (a backup is made first).");
     return result;
   }
   if (blocking.length) throw new UserError(`Not applied: ${blocking.length} error(s) in the new animation: ${blocking.slice(0, 5).map((i) => i.message).join(" | ")}`);

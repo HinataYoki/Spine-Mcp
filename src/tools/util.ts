@@ -2,6 +2,8 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { UserError } from "../spine/project.js";
 
+export const livePreview = z.boolean().optional().describe("Dry-run only. Refresh a separate Spine image sequence.");
+
 export const whole = (min = 0, max = 1e9) => z.number().int().min(min).max(max);
 
 export const budgetLimits = z.object({

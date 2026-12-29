@@ -44,15 +44,15 @@ export interface WebCheckResult {
 }
 
 /** The page: spine-webgl renders each frame (sequential playback, physics stepped) and hands back PNG data URLs. */
-const PAGE = `<!doctype html><html><body style="margin:0;background:#7f7f7f"><canvas id="c"></canvas></body></html>`;
+export const PAGE = `<!doctype html><html><body style="margin:0;background:#7f7f7f"><canvas id="c"></canvas></body></html>`;
 
-function renderInPage(args: { atlas: string; json: string; pages: Record<string, string>; animations: string[] | null; fps: number; scale: number; grey: number }) {
+export function renderInPage(args: { atlas: string; json: string; pages: Record<string, string>; animations: string[] | null; fps: number; scale: number; grey: number; preview?: { size: number; frames: number } }) {
   // Runs in the browser with the spine-webgl IIFE loaded (global `spine`).
   const spine = (globalThis as unknown as { spine: any }).spine;
   return new Promise<Record<string, string[]>>((resolve, reject) => {
     try {
       const canvas = document.getElementById("c") as HTMLCanvasElement;
-      const ctx = new spine.ManagedWebGLRenderingContext(canvas, { alpha: false, preserveDrawingBuffer: true, antialias: true });
+      const ctx = new spine.ManagedWebGLRenderingContext(canvas, { alpha: !!args.preview, preserveDrawingBuffer: true, antialias: true });
       const gl = ctx.gl as WebGLRenderingContext;
       const renderer = new spine.SceneRenderer(canvas, ctx, true);
       renderer.skeletonRenderer.premultipliedAlpha = true;
@@ -61,21 +61,23 @@ function renderInPage(args: { atlas: string; json: string; pages: Record<string,
       for (const page of atlas.pages) {
         const img = new Image();
         img.onload = () => {
-          page.setTexture(new spine.GLTexture(ctx, img, true));
-          if (--pending === 0) go();
+          try {
+            page.setTexture(new spine.GLTexture(ctx, img, true));
+            if (--pending === 0) go();
+          } catch (error) { reject(error); }
         };
         img.onerror = () => reject(new Error(`texture ${page.name} failed to load`));
         img.src = args.pages[page.name]!;
       }
       const go = () => {
         const data = new spine.SkeletonJson(new spine.AtlasAttachmentLoader(atlas)).readSkeletonData(args.json);
-        const out: Record<string, string[]> = {};
+        const out: Record<string, string[]> = Object.create(null);
         const names = args.animations ?? data.animations.filter((a: any) => a.duration > 0).map((a: any) => a.name);
         for (const name of names) {
           const anim = data.findAnimation(name);
           if (!anim) continue;
           const sk = new spine.Skeleton(data);
-          const frames = Math.max(1, Math.round(anim.duration * args.fps));
+          const frames = args.preview?.frames ?? Math.max(1, Math.round(anim.duration * args.fps));
           const pose = (k: number) => {
             if (k > 0) sk.update(1 / args.fps);
             sk.setupPose();
@@ -93,17 +95,27 @@ function renderInPage(args: { atlas: string; json: string; pages: Record<string,
             maxX = Math.max(maxX, offset.x + size.x); maxY = Math.max(maxY, offset.y + size.y);
           }
           const s = args.scale / 100;
-          const w = Math.max(8, Math.ceil((maxX - minX) * s)), h = Math.max(8, Math.ceil((maxY - minY) * s));
+          const w = args.preview?.size ?? Math.max(8, Math.ceil((maxX - minX) * s));
+          const h = args.preview?.size ?? Math.max(8, Math.ceil((maxY - minY) * s));
           canvas.width = w; canvas.height = h;
           gl.viewport(0, 0, w, h);
-          renderer.camera.setViewport(maxX - minX, maxY - minY);
-          renderer.camera.position.x = (minX + maxX) / 2;
-          renderer.camera.position.y = (minY + maxY) / 2;
+          let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+          if (args.preview) {
+            // Anchor to setup bounds so a root translation doesn't disappear when reframing.
+            const setup = data.width > 0 && data.height > 0;
+            if (setup) { cx = data.x + data.width / 2; cy = data.y + data.height / 2; }
+            const reach = Math.max(cx - minX, maxX - cx, cy - minY, maxY - cy);
+            const side = Math.max(2.08 * reach, setup ? 1.14 * Math.max(data.width, data.height) : 0);
+            if (!(reach > 0) || !Number.isFinite(side)) throw new Error("No visible attachments in the default skin.");
+            renderer.camera.setViewport(side, side);
+          } else renderer.camera.setViewport(maxX - minX, maxY - minY);
+          renderer.camera.position.x = cx;
+          renderer.camera.position.y = cy;
           renderer.camera.update();
           const shots: string[] = [];
           for (let k = 0; k < frames; k++) {
             pose(k);
-            gl.clearColor(args.grey, args.grey, args.grey, 1);
+            gl.clearColor(args.grey, args.grey, args.grey, args.preview ? 0 : 1);
             gl.clear(gl.COLOR_BUFFER_BIT);
             renderer.begin();
             renderer.drawSkeleton(sk); // PMA is set on renderer.skeletonRenderer; the 2nd parameter is a slot range

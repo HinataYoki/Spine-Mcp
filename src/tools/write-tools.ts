@@ -22,7 +22,7 @@ import type { AnimationJson } from "../spine/types.js";
 import { transferAnimation } from "../spine/transfer.js";
 import { addAnimation } from "../spine/write.js";
 import { recordStep } from "../spine/trajectory.js";
-import { guarded, json, whole } from "./util.js";
+import { guarded, json, livePreview, whole } from "./util.js";
 import { existsSync, readFileSync } from "node:fs";
 import { readPsd } from "ag-psd";
 import { artQa } from "../spine/artqa.js";
@@ -44,10 +44,7 @@ const allowUpgrade = z.boolean().optional().describe("Write an older-version pro
 export function registerWriteTools(server: McpServer, config: Config, cli: SpineCli) {
   server.registerTool("spine_add_animation", {
     title: "Add animation to project",
-    description: [
-      "Adds one Spine 4.3 JSON animation to a .spine project. Dry-run validates against the skeleton; apply backs up, imports only this animation through the CLI, re-exports, verifies and rolls back on any mismatch.",
-      "Existing names need replace; prefer a new name. Times in seconds; rotate uses `value`; bezier `curve` is absolute [cx1,cy1,cx2,cy2] per channel.",
-    ].join(" "),
+    description: "Validate Spine 4.3 animation JSON. apply backs up, imports one clip, verifies and rolls back on mismatch. Existing names need replace. Seconds, rotate.value in degrees, absolute Bezier [cx1,cy1,cx2,cy2] per channel.",
     inputSchema: {
       project, skeleton: z.string().optional(),
       name: z.string(),
@@ -55,7 +52,7 @@ export function registerWriteTools(server: McpServer, config: Config, cli: Spine
       apply: z.boolean().optional(),
       replace: z.boolean().optional(),
       loopAnimations: z.array(z.string()).optional(),
-      editor, stagingPath, allowUpgrade,
+      livePreview, editor, stagingPath, allowUpgrade,
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
   }, guarded(async (a) => json(await addAnimation(config, cli, { ...a, animation: a.animation as AnimationJson }))));
@@ -132,7 +129,7 @@ export function registerWriteTools(server: McpServer, config: Config, cli: Spine
 
   server.registerTool("spine_derive_animation", {
     title: "Derive animation variant",
-    description: "Builds a new animation from an existing one with ops applied in order on the server, then adds it like spine_add_animation (validated, backed up, verified; dry-run unless apply). Ops: docs/USAGE.md#derive-operations.",
+    description: "Transform source with ordered ops. Dry-run and apply as in spine_add_animation. See docs/USAGE.md#derive-operations.",
     inputSchema: {
       project, skeleton: z.string().optional(),
       source: z.string(),
@@ -140,22 +137,20 @@ export function registerWriteTools(server: McpServer, config: Config, cli: Spine
       ops: z.array(op).min(1),
       apply: z.boolean().optional(), replace: z.boolean().optional(),
       loopAnimations: z.array(z.string()).optional(),
-      editor, stagingPath, allowUpgrade,
+      livePreview, editor, stagingPath, allowUpgrade,
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
-  }, guarded(async ({ project: p, skeleton, source, name, ops, apply, replace, loopAnimations, editor: mode, stagingPath: sp, allowUpgrade: up }) => {
+  }, guarded(async ({ project: p, skeleton, source, name, ops, livePreview, apply, replace, loopAnimations, editor: mode, stagingPath: sp, allowUpgrade: up }) => {
     const s = pickSkeleton(await loadProject(config, cli, p), skeleton);
     const src = s.doc.animations?.[source];
     if (!src) throw new UserError(`Animation "${source}" not found. Available: ${Object.keys(s.doc.animations ?? {}).join(", ")}`);
     const { animation, notes } = deriveAnimationWithNotes(src, ops as DeriveOp[], { skeleton: s.doc });
-    return json({ source, ops, deriveNotes: notes, ...(await addAnimation(config, cli, { project: p, skeleton: s.name, name, animation, apply, replace, loopAnimations, editor: mode, stagingPath: sp, allowUpgrade: up, trace: { tool: "spine_derive_animation", detail: `${(ops as { op: string }[]).map((o) => o.op).join("+")} from ${source}` } })) });
+    return json({ source, ops, deriveNotes: notes, ...(await addAnimation(config, cli, { project: p, skeleton: s.name, name, animation, livePreview, apply, replace, loopAnimations, editor: mode, stagingPath: sp, allowUpgrade: up, trace: { tool: "spine_derive_animation", detail: `${(ops as { op: string }[]).map((o) => o.op).join("+")} from ${source}` } })) });
   }));
 
   server.registerTool("spine_generate_animation", {
     title: "Generate animation from the rig",
-    description: [
-      "Generate a named animation draft. Fill the object matching type; missing controls return suggestions. Dry-run by default; apply uses verified CLI animation import and backup. Types include breathe, blink, gaze, lookAt, sway, settle, followThrough, walk, blocking, turn, squash, lipSync. Seconds/degrees/skeleton units. See docs/USAGE.md#generate-options.",
-    ].join(" "),
+    description: "Fill the object matching type. Missing controls return suggestions. Seconds/degrees/skeleton units. Dry-run and apply as in spine_add_animation. See docs/USAGE.md#generate-options.",
     inputSchema: {
       project, skeleton: z.string().optional(),
       type: z.enum(["breathe", "blink", "gaze", "lookAt", "followThrough", "lipSync", "turn", "squash", "blocking", "walk", "sway", "settle"]),
@@ -273,10 +268,10 @@ export function registerWriteTools(server: McpServer, config: Config, cli: Spine
         footstepEvent: z.string().optional(),
       }).optional(),
       apply: z.boolean().optional(), replace: z.boolean().optional(),
-      editor, stagingPath, allowUpgrade,
+      livePreview, editor, stagingPath, allowUpgrade,
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
-  }, guarded(async ({ project: p, skeleton, type, name, breathe: bo, blink: bl, gaze: gz, lookAt: la, followThrough: ft, lipSync: ls, turn: tu, squash: sq, blocking: bk, walk: wk, sway: sw, settle: se, apply, replace, editor: mode, stagingPath: sp, allowUpgrade: up }) => {
+  }, guarded(async ({ project: p, skeleton, type, name, breathe: bo, blink: bl, gaze: gz, lookAt: la, followThrough: ft, lipSync: ls, turn: tu, squash: sq, blocking: bk, walk: wk, sway: sw, settle: se, livePreview, apply, replace, editor: mode, stagingPath: sp, allowUpgrade: up }) => {
     const s = pickSkeleton(await loadProject(config, cli, p), skeleton);
     let saved: string[] | undefined;
     if (type === "blocking" && bk?.save?.length) {
@@ -329,7 +324,7 @@ export function registerWriteTools(server: McpServer, config: Config, cli: Spine
     }
     const animName = name ?? (type === "walk" ? wk?.style ?? "walk" : type === "followThrough" ? `${ft!.source}-follow` : type === "squash" && sq?.source ? `${sq.source}-squash` : type);
     const loops = type === "lipSync" || (type === "blocking" && bk?.loop === false) || (type === "lookAt" && la?.loop === false) || (type === "turn" && tu?.loop === false) || (type === "squash" && !sq?.source) ? [] : [animName];
-    const write = await addAnimation(config, cli, { project: p, skeleton: s.name, name: animName, animation: gen.animation, apply, replace, loopAnimations: loops, editor: mode, stagingPath: sp, allowUpgrade: up, trace: { tool: "spine_generate_animation", detail: type } });
+    const write = await addAnimation(config, cli, { project: p, skeleton: s.name, name: animName, animation: gen.animation, livePreview, apply, replace, loopAnimations: loops, editor: mode, stagingPath: sp, allowUpgrade: up, trace: { tool: "spine_generate_animation", detail: type } });
     return json({ type, generateNotes: gen.notes, ...(saved ? { savedPoses: saved } : {}), ...write });
   }));
 

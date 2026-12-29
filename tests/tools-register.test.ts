@@ -48,6 +48,7 @@ describe("tool registration", () => {
     const walk = (gen.inputSchema.properties as Record<string, { properties?: Record<string, unknown> }>).walk!;
     expect(Object.keys(walk.properties!)).toEqual(expect.arrayContaining(["view", "sway", "arms", "legs"]));
     const props = (name: string) => Object.keys((tools.find((t) => t.name === name)!.inputSchema.properties ?? {}) as object);
+    for (const action of ["add", "edit", "derive", "generate"]) expect(props("spine_" + action + "_animation")).toContain("livePreview");
     expect(props("spine_edit_animation")).toEqual(expect.arrayContaining(["source", "name", "edits", "apply", "replace", "editor"]));
     expect(props("spine_mix_check")).toEqual(expect.arrayContaining(["runtime", "eventThreshold", "trace"]));
     expect(props("spine_measure")).toContain("rootMotion");
