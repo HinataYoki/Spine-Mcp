@@ -4,6 +4,7 @@ import type { Config } from "../config.js";
 import type { SpineCli } from "../spine/cli.js";
 import { editAnimation, type KeyframeEdit } from "../spine/keyframes.js";
 import { loadProject, pickSkeleton, UserError } from "../spine/project.js";
+import { pendingSource } from "../spine/staging.js";
 import { addAnimation } from "../spine/write.js";
 import { guardedProject, json, livePreview } from "./util.js";
 
@@ -28,8 +29,10 @@ export function registerAnimationEditTools(server: McpServer, config: Config, cl
     annotations: { readOnlyHint: false, destructiveHint: false },
   }, guardedProject(async ({ source, edits, ...args }) => {
     const s = pickSkeleton(await loadProject(config, cli, args.project), args.skeleton);
-    if (!Object.hasOwn(s.doc.animations ?? {}, source)) throw new UserError(`Animation "${source}" not found.`);
-    const animation = editAnimation(s.doc.animations![source]!, edits as KeyframeEdit[]);
+    const base = pendingSource(config, args.project, s.name, source, Object.hasOwn(s.doc.animations ?? {}, source)
+      ? s.doc.animations![source] : undefined, args.editor, args.stagingPath);
+    if (!base) throw new UserError(`Animation "${source}" not found.`);
+    const animation = editAnimation(base, edits as KeyframeEdit[]);
     return json(await addAnimation(config, cli, { ...args, animation, trace: { tool: "spine_edit_animation", detail: `${source}: ${edits.length} edits` } }));
   }));
 }

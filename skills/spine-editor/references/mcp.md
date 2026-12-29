@@ -30,15 +30,15 @@
 
 ## 在编辑器中连续看草稿
 
-若客户端提供 `livePreview`，需要在 Spine 中连续看画面时，给新增、编辑、派生或生成动画请求加 `livePreview: true` 和 `apply: false`。打开返回的 `livePreview.project` 并选择动画 `preview`。同一工程、骨架和时长的试改会刷新图片。每轮从已保存动作出发，重发完整编辑。时长改变时核对返回路径。独立工程仅显示默认皮肤的采样序列帧，不能从中取回骨骼键。定稿时移除 `livePreview`，按下述写入和验收流程交付。不要把预览工程导入原件。
+若客户端提供 `livePreview`，需要在 Spine 中连续看画面时，给新增、编辑、派生或生成动画请求加 `livePreview: true` 和 `apply: false`。打开返回的 `livePreview.project` 并选择动画 `preview`。同一工程、骨架和时长的试改会刷新图片。每轮从已保存动作出发，重发完整编辑。时长改变时重新打开相同的预览路径。独立工程仅显示默认皮肤的采样序列帧，不能从中取回骨骼键。定稿时移除 `livePreview`，按下述写入和验收流程交付。不要把预览工程导入原件。
 
 ## 先试算，后按目标交付
 
-1. 对四个动画写入工具显式传 `apply: false`。检查 `mode`、`issues`、时长、名称、受影响轨道及生成说明。预演不会在工程中创建新动画。特殊情况是 `blocking.save` 会单独写入姿势库，纯只读请求勿传此字段。需要预测局部编辑时可使用[只读脚本](probe.md)。
+1. 对四个动画写入工具显式传 `apply: false`。检查 `destination`、`mode`、`issues`、时长、名称、受影响轨道及生成说明。预演不会在工程中创建新动画。特殊情况是 `blocking.save` 会单独写入姿势库，纯只读请求勿传此字段。需要预测局部编辑时可使用[只读脚本](probe.md)。
 2. 只要求分析或试算就停在该范围。要可打开的副本或新动作原生预览，使用 `apply: true`、`editor: "staging"` 和新名字。可选 `stagingPath` 为同目录独立 .spine 文件，以便相对图片路径继续有效。避免占用用户同名副本。要保存到原工程时遵循用户意图，`auto` 在编辑器运行或状态不明时会暂存，关闭时可直接改文件。不要把 `auto` 当成永远只写副本。
-3. 同名覆盖仅在确需更新指定版本时用 `replace: true`，与编辑单条轨道的 `mode: "replace"` 分开。旧版本先查兼容性，防止无意升级。不要用 `inPlace` 绕过打开中的编辑器保护。
-4. 实际写入后检查 `verification.animationMatches`、`otherAnimationsUnchanged`、`structureUnchanged` 及 `differences`。失败先读回滚结果，检查文件状态和错误原因，不盲目重试。副本重建时查看 `staged.pending`、`carried`、`dropped`、`changed`，避免遗漏未导入版本。
-5. 预览和测量都使用 `staged.stagedProject`，没有暂存才使用返回的 `project`。再次编辑的 `source` 必须已经存在于请求中的 `project`。若新稿只在暂存中，可从原动作重放累计 edits 并输出新版本。不要把暂存文件误当成已合并的原工程，也不要无意生成一串嵌套副本。
+3. 需要直接修改原件时，先保存并关闭该工程，复用同一个 `project`，使用 `editor: "inPlace"`，保持 `source` 和 `name` 同名。`destination` 必须符合意图。不要每一轮都复制工程。`apply`、`replace`、`force` 和 `allowUpgrade` 由当次请求明确指定。同名覆盖仅在确需更新指定版本时用 `replace: true`，与编辑单条轨道的 `mode: "replace"` 分开。旧版本先查兼容性，防止无意升级。不要用 `inPlace` 绕过打开中的编辑器保护。
+4. 实际写入后检查 `verification.animationMatches`、`otherAnimationsUnchanged`、`structureUnchanged` 及 `differences`。失败先读回滚结果，检查文件状态和错误原因，不盲目重试。副本重建时查看 `staged.pending`、`carried`。如果任一待导入动作无法迁移，保留原副本并先处理冲突。
+5. 预览和测量都使用 `staged.stagedProject`，没有暂存才使用返回的 `project`。继续编辑时仍传原工程路径与相同的 `stagingPath`，`source` 填上次的动作名，指定 `editor: "staging"`。编辑和派生会读取已验证的待导入动作。连续修改同一动作时保持 `name` 不变并显式 `replace: true`。禁止以副本再套副本。没有归属记录或文件被手动改过时先比较，避免覆盖独立草稿。
 6. 用户需要合回原件时，先保存编辑器中应保留的修改，检查原件及暂存有无冲突。按返回的 `staged.importSteps` 在主菜单选择“导入项目”，核对源和目标骨架，只勾选需要的动画。保存后用 `spine_editor_status` 传原始 `project`、`staged` 副本路径与 `animations` 确认。若只交付副本，给出路径和动作名即可。
 7. 恢复时对实际被改写的路径查 `spine_list_backups`。核对备份时间、原因和之后的新改动，`spine_restore_backup` 先试算。回退整个工程会影响之后的其他动作。美术图片备份另走 `spine_update_images.restore`。
 

@@ -1,4 +1,5 @@
-import { mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Config } from "../config.js";
 import { createBackup, restoreFile, type BackupEntry } from "./backup.js";
@@ -59,6 +60,7 @@ export interface AddAnimationResult {
   /** Errors that already existed in the project (reported, not blocking). */
   preexistingErrors: number;
   livePreview?: LivePreview;
+  destination?: { mode: "inPlace" | "staging"; file: string };
   backup?: BackupEntry;
   verification?: Verification;
   cli?: { seconds: number; lines: string[] };
@@ -102,18 +104,19 @@ export async function addAnimation(config: Config, cli: SpineCli, o: AddAnimatio
 
 async function addAnimationTraced(config: Config, cli: SpineCli, o: AddAnimationOptions): Promise<AddAnimationResult> {
   const status = editorStatus(config.spineBin, o.project);
-  if (o.apply && useStaging(o.editor, status)) {
-    // The open editor would not see an in-place write and a later save there would replace it: write a verified copy instead.
-    const staging = resolveStagingPath(config, o.project, o.stagingPath);
+  if (o.editor === "inPlace" && (status.unknown || status.projectOpen === "likely")) {
+    throw new UserError('Cannot safely edit the original. Close its editor or use editor: "staging".');
+  }
+  const staging = useStaging(o.editor, status) ? resolveStagingPath(config, o.project, o.stagingPath) : null;
+  if (o.apply && staging) {
     const r = await withProjectLock(staging, () => stagedWrite(config, cli, o, staging));
+    r.destination = { mode: "staging", file: staging };
     r.editor = status;
     r.notes = r.notes.filter((n) => n !== EDITOR_NOTE && !n.startsWith("Undo with"));
     r.notes.unshift(status.running
       ? `A Spine editor window is open (this project: ${status.projectOpen}), so the original was not touched: the change was written and verified in the staging copy. Bring it in with Import Project (steps in staged.importSteps).`
       : status.unknown && o.editor !== "staging" ? `${EDITOR_UNKNOWN_NOTE} The original was not touched; bring the change in with Import Project (steps in staged.importSteps).`
       : "Written and verified in the staging copy (editor: staging); the original was not touched.");
-    if (r.staged?.dropped?.length) r.notes.unshift(`The project was saved since the staging copy was made; ${r.staged.dropped.length} pending animation(s) could not be carried into the rebuilt copy: ${r.staged.dropped.join(", ")}. The old copy is in spine_list_backups for ${staging}.`);
-    if (r.staged?.changed?.length) r.notes.push(`No longer offered because the project changed or removed them since spine-mcp wrote them: ${r.staged.changed.join(", ")}.`);
     return r;
   }
   // A write saves the project in the pinned editor's format: an older project could no longer be opened by its own editor.
@@ -123,6 +126,7 @@ async function addAnimationTraced(config: Config, cli: SpineCli, o: AddAnimation
   }
   assertUnchanged(o.project);
   const r = await addAnimationLocked(config, cli, o);
+  r.destination = staging ? { mode: "staging", file: staging } : { mode: "inPlace", file: o.project };
   if (upgrade && r.mode === "applied") r.notes.unshift(`The project was saved with Spine ${upgrade.from} and is now in Spine ${upgrade.to} format.`);
   if (status.running) {
     r.editor = status;
@@ -165,7 +169,7 @@ class RolledBack extends UserError {}
 class RollbackFailed extends UserError {}
 
 /** The guarded write itself; callers hold the project lock. */
-export async function addAnimationLocked(config: Config, cli: SpineCli, o: AddAnimationOptions): Promise<AddAnimationResult> {
+export async function addAnimationLocked(config: Config, cli: SpineCli, o: AddAnimationOptions, disposable = false): Promise<AddAnimationResult> {
   const name = o.name.trim();
   if (!name) throw new UserError("Animation name must not be empty");
   if (!o.animation || typeof o.animation !== "object" || Array.isArray(o.animation)) throw new UserError("`animation` must be a Spine 4.3 animation object");
@@ -209,9 +213,10 @@ export async function addAnimationLocked(config: Config, cli: SpineCli, o: AddAn
   if (exportCacheDir(config, o.project) !== cacheKey) throw new UserError("The project changed on disk while preparing the change; run again.");
 
   assertUnchanged(o.project);
-  const backup = createBackup(config, o.project, `add_animation ${name}${exists ? " (replace)" : ""}`);
+  const backup = disposable ? undefined : createBackup(config, o.project, `add_animation ${name}${exists ? " (replace)" : ""}`);
   result.backup = backup;
   const rollback = (why: string): never => {
+    if (!backup) throw new UserError(why + " Discarded the unpublished staging build.");
     try {
       restoreFile(backup, o.project);
     } catch (e) {
@@ -222,7 +227,7 @@ export async function addAnimationLocked(config: Config, cli: SpineCli, o: AddAn
   try {
     return await importAndVerify();
   } catch (e) {
-    if (e instanceof RolledBack || e instanceof RollbackFailed) throw e;
+    if (!backup || e instanceof RolledBack || e instanceof RollbackFailed) throw e;
     // Any unexpected failure after the backup (CLI, export, verification code) restores the project.
     return rollback(`Unexpected error during the write: ${(e as Error).message}.`);
   }
@@ -231,7 +236,7 @@ export async function addAnimationLocked(config: Config, cli: SpineCli, o: AddAn
     const staging = join(config.workDir, "staging");
     mkdirSync(staging, { recursive: true });
     pruneDir(staging, 30);
-    const stagingFile = join(staging, `${backup.id}-${target.name}.json`);
+    const stagingFile = join(staging, `${randomUUID()}.json`);
     writeFileSync(stagingFile, JSON.stringify(candidate));
     const args = ["-i", stagingFile, "-o", o.project, "--to", target.name, "-a", name, ...(exists ? ["--replace"] : []), "-r"];
     const run = await cli.run(args);
@@ -261,7 +266,7 @@ export async function addAnimationLocked(config: Config, cli: SpineCli, o: AddAn
     if (result.verification.differences.length) rollback(`Verification failed: ${result.verification.differences.slice(0, 5).join(" | ")}.`);
 
     result.mode = "applied";
-    result.notes.push(EDITOR_NOTE, `Undo with spine_restore_backup (backupId ${backup.id}).`);
+    if (backup) result.notes.push(EDITOR_NOTE, `Undo with spine_restore_backup (backupId ${backup.id}).`);
     return result;
   }
 }

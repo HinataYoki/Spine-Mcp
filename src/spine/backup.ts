@@ -30,8 +30,9 @@ export function createBackup(config: Config, project: string, reason: string): B
   mkdirSync(dir, { recursive: true });
   // Millisecond stamp plus a counter so two backups in the same millisecond never collide.
   let id = new Date().toISOString().replace(/[:.]/g, "-");
-  for (let n = 2; existsSync(join(dir, `${id}.spine`)); n++) id = `${id.replace(/_\d+$/, "")}_${n}`;
-  const file = join(dir, `${id}.spine`);
+  for (let n = 2; [".spine", ".bak", ".json"].some(ext => existsSync(join(dir, id + ext))); n++) id = `${id.replace(/_\d+$/, "")}_${n}`;
+  // Restore uses the recorded path, including .spine files from older installations.
+  const file = join(dir, id + ".bak");
   copyFileSync(project, file);
   const entry: BackupEntry = { id, project, file, sha256: sha256File(file), size: statSync(file).size, createdAt: new Date().toISOString(), reason };
   if (entry.sha256 !== sha256File(project)) throw new UserError(`Backup verification failed for ${project}`);

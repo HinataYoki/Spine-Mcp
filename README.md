@@ -62,6 +62,10 @@ npm run build
 
 定稿时去掉 `livePreview` 并传 `apply: true`。工具会建立备份，通过官方 CLI 仅导入目标动画，再回读核对。编辑器打开时默认写入 staging 副本。要继续编辑骨骼关键帧，请打开副本或执行 Import Project。
 
+### 能否直接修改原工程
+
+可以。保存并关闭目标工程，使用 `editor: "inPlace"` 修改同一路径。保留动作名时显式传 `replace: true`，先试算核对 `destination`，再传 `apply: true`。打开编辑器时 `auto` 复用一份受保护的暂存，继续传原路径即可。预览和备份都在工作缓存内，备份文件后缀为 `.bak`。见[连续修改示例](docs/USAGE.md#连续修改同一个文件)。
+
 ## Spine Editor Skill
 
 [spine-editor](skills/spine-editor/SKILL.md) 提供编辑器操作、绑定诊断、动作设计和 MCP 验收指南。将整个 `skills/spine-editor` 目录放到 Codex 的技能目录后，可在新会话中用 `$spine-editor` 指定使用。

@@ -41,7 +41,7 @@ export function registerEditorTools(server: McpServer, config: Config, cli: Spin
     if (state.pending.length) notes.push(`Still to import from ${stagedPath}: ${state.pending.map((g) => `${g.skeleton}: ${g.animations.join(", ")}`).join("; ")}.`);
     if (state.changed.length) notes.push(`Changed or removed in the project since spine-mcp wrote them (not offered any more): ${state.changed.join(", ")}.`);
     if (!animations?.length) {
-      if (!state.pending.length) notes.push("Nothing waits in the staging copy: it can be deleted.");
+      if (!state.pending.length) notes.push("No tracked pending animations. Check the file for other changes before archiving it.");
       return json({ ...status, project, staged: stagedPath, ...state, notes });
     }
     const proj = pickSkeleton(await loadProject(config, cli, project, { refresh: true }), skeleton);
@@ -53,7 +53,7 @@ export function registerEditorTools(server: McpServer, config: Config, cli: Spin
       return { animation: name, ok: d.equal, ...(d.equal ? {} : { differences: d.differences.slice(0, 8) }) };
     });
     const ok = checks.every((c) => c.ok);
-    if (ok) notes.push(state.pending.length ? "The listed animations match their verified staging versions." : "Every animation matches its verified staging version and nothing else waits: the staging copy can be deleted.");
+    if (ok) notes.push(state.pending.length ? "The listed animations match their verified staging versions." : "The requested animations match. No tracked changes are pending.");
     return json({ ...status, project, staged: stagedPath, skeleton: proj.name, checks, ok, ...state, notes });
   }));
 

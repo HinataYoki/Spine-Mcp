@@ -1,11 +1,12 @@
-import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, constants, lstatSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import type { Config } from "../config.js";
-import { createBackup } from "./backup.js";
+import { assertUnchanged } from "./project-lock.js";
+import { createBackup, sha256File } from "./backup.js";
 import type { SpineCli } from "./cli.js";
 import { compareAnimationAcrossDocs } from "./compare.js";
-import { importSteps, stagingPathFor, stagingStale } from "./editor.js";
+import { importSteps, stagingPathFor, stagingStale, editorStatus, useStaging, type EditorMode } from "./editor.js";
 import { loadProject, pickSkeleton, UserError } from "./project.js";
 import type { AnimationJson, SkeletonJson } from "./types.js";
 import { addAnimationLocked, type AddAnimationOptions, type AddAnimationResult } from "./write.js";
@@ -25,6 +26,8 @@ interface StagingEntry {
 interface StagingManifest {
   project: string;
   staging: string;
+  sourceHash?: string;
+  fileHash?: string;
   entries: StagingEntry[];
 }
 
@@ -55,23 +58,43 @@ function readManifest(config: Config, project: string, staging: string): Staging
 function writeManifest(config: Config, m: StagingManifest): void {
   const p = manifestPath(config, m.staging);
   mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, JSON.stringify(m));
+  const tmp = p + "." + randomUUID();
+  try { writeFileSync(tmp, JSON.stringify(m)); renameSync(tmp, p); }
+  finally { rmSync(tmp, { force: true }); }
 }
 
-/** The staging copy to use, refusing paths that would hit the project itself or a file spine-mcp did not create. */
+/** Validate the default destination as strictly as an explicit path. A name is not proof of ownership. */
 export function resolveStagingPath(config: Config, project: string, wanted?: string): string {
   const staging = wanted ?? stagingPathFor(project);
-  if (!isAbsolute(staging) || extname(staging).toLowerCase() !== ".spine") throw new UserError(`stagingPath must be an absolute path to a .spine file: ${staging}`);
-  if (!existsSync(dirname(staging)) || !statSync(dirname(staging)).isDirectory()) throw new UserError(`stagingPath folder does not exist: ${dirname(staging)}`);
-  if (realFile(staging) === real(project)) throw new UserError("stagingPath is the project itself; the staging copy must be a separate file.");
-  if (existsSync(staging) && wanted) {
-    const ours = existsSync(manifestPath(config, staging)) && readManifest(config, project, staging).staging === realFile(staging) && JSON.parse(readFileSync(manifestPath(config, staging), "utf8")).project === real(project);
-    if (!ours && realFile(staging) !== realFile(stagingPathFor(project))) throw new UserError(`${staging} already exists and is not a spine-mcp staging copy of this project; choose a new file.`);
+  if (!isAbsolute(staging) || extname(staging).toLowerCase() !== ".spine") throw new UserError("Expected an absolute .spine stagingPath.");
+  if (!existsSync(dirname(staging)) || !statSync(dirname(staging)).isDirectory()) throw new UserError("Missing staging folder.");
+  if (real(staging) === real(project)) throw new UserError("The staging file must differ from the original.");
+  if (existsSync(manifestPath(config, project)) || /-mcp-staging\.spine$/i.test(project)) {
+    throw new UserError("Do not stage a staging copy. Pass the original project and reuse the same stagingPath.");
+  }
+  if (existsSync(staging)) {
+    const m = readManifest(config, project, staging);
+    if (!m.fileHash || !m.sourceHash || m.staging !== realFile(staging) || !Array.isArray(m.entries) ||
+        lstatSync(staging).isSymbolicLink() || !statSync(staging).isFile() || m.fileHash !== sha256File(staging)) {
+      throw new UserError("Staging conflict: untracked or externally edited file. Keep it and choose a new stagingPath: " + staging);
+    }
   }
   return staging;
 }
 
-export const stagingLockKey = (staging: string) => `staging:${realFile(staging)}`;
+/** Read the verified pending version for cumulative edits without asking for a second staging file. */
+export function pendingSource(config: Config, project: string, skeleton: string, source: string,
+  current: AnimationJson | undefined, editor?: EditorMode, wanted?: string): AnimationJson | undefined {
+  const staging = wanted ?? stagingPathFor(project);
+  if (!existsSync(staging) || !useStaging(editor, editorStatus(config.spineBin, project))) return current;
+  resolveStagingPath(config, project, staging);
+  const entry = readManifest(config, project, staging).entries.find(e => e.skeleton === skeleton && e.name === source);
+  if (!entry || JSON.stringify(current) === JSON.stringify(entry.staged)) return current;
+  if ((current ? JSON.stringify(current) : null) !== entry.projectAtWrite) {
+    throw new UserError("Both original and staging changed this animation. Compare the files before continuing.");
+  }
+  return entry.staged;
+}
 
 function sameAnimation(projectDoc: SkeletonJson, name: string, staged: AnimationJson): boolean {
   const mine = projectDoc.animations?.[name];
@@ -103,74 +126,73 @@ const groups = (entries: StagingEntry[]) => {
   return [...by].map(([skeleton, animations]) => ({ skeleton, animations }));
 };
 
-/** Pending, imported and changed animations of a staging copy (also prunes what is done). */
+/** Read-only status. Do not edit the manifest during inspection. */
 export async function stagingState(config: Config, cli: SpineCli, project: string, staging: string): Promise<StagingState> {
+  resolveStagingPath(config, project, staging);
   const m = readManifest(config, project, staging);
   const c = await classify(config, cli, project, m);
-  if (c.imported.length || c.changed.length) writeManifest(config, { ...m, entries: c.pending });
   return { pending: groups(c.pending), imported: c.imported, changed: c.changed };
 }
 
-/**
- * A verified write into the staging copy. A copy older than the project (the user saved in the editor) is rebuilt in a
- * scratch file from the saved project plus the animations still pending; the copy is replaced only when everything,
- * the new write included, succeeded.
- */
+/** Build in private storage and publish only after every pending clip has verified. */
 export async function stagedWrite(config: Config, cli: SpineCli, o: AddAnimationOptions, staging: string): Promise<AddAnimationResult> {
+  resolveStagingPath(config, o.project, staging);
   const name = o.name.trim();
   const m = readManifest(config, o.project, staging);
   const c = await classify(config, cli, o.project, m);
-  const skeleton = pickSkeleton(c.proj, o.skeleton).name;
+  const original = pickSkeleton(c.proj, o.skeleton);
+  const skeleton = original.name;
   const same = (e: StagingEntry) => e.skeleton === skeleton && e.name === name;
-  const pendingHere = c.pending.find(same);
-  if (pendingHere && !o.replace) throw new UserError(`"${name}" is already waiting in the staging copy for Import Project. Pass replace: true to overwrite the staged version, or pick a new name.`);
-  const carried: string[] = [], dropped: string[] = [];
-  const stale = stagingStale(o.project, staging);
-  let result: AddAnimationResult;
-  if (!stale) {
-    result = await addAnimationLocked(config, cli, { ...o, project: staging, replace: o.replace || !!pendingHere });
-  } else {
-    const build = join(config.workDir, "editor-staging", `build-${Date.now()}-${process.pid}.spine`);
-    mkdirSync(dirname(build), { recursive: true });
-    copyFileSync(o.project, build);
-    try {
-      for (const e of c.pending.filter((x) => !same(x))) {
-        try {
-          await addAnimationLocked(config, cli, { project: build, skeleton: e.skeleton, name: e.name, animation: e.staged, apply: true, replace: true });
-          carried.push(`${e.skeleton}/${e.name}`);
-        } catch {
-          dropped.push(`${e.skeleton}/${e.name}`);
-        }
-      }
-      result = await addAnimationLocked(config, cli, { ...o, skeleton, project: build });
-      if (existsSync(staging)) createBackup(config, staging, "staging copy before rebuild");
-      copyFileSync(build, staging);
-    } finally {
-      rmSync(build, { force: true });
+  if (c.changed.length) throw new UserError("The original changed pending animations. Compare before editing: " + c.changed.join(", "));
+  const pending = c.pending.find(same);
+  if (pending && !o.replace) throw new UserError("Already staged. Pass replace: true to edit that animation.");
+  const sourceHash = sha256File(o.project);
+  const stale = !existsSync(staging) || m.sourceHash !== sourceHash;
+  const keep = c.pending.filter(e => !same(e));
+  const carried: string[] = [];
+  const build = join(config.workDir, "editor-staging", "build-" + randomUUID() + ".spine");
+  const next = join(dirname(staging), ".spine-mcp-" + randomUUID() + ".tmp");
+  mkdirSync(dirname(build), { recursive: true });
+  assertUnchanged(o.project);
+  assertUnchanged(staging);
+  try {
+    copyFileSync(stale ? o.project : staging, build);
+    if (stale) for (const e of keep) {
+      await addAnimationLocked(config, cli, { project: build, skeleton: e.skeleton,
+        name: e.name, animation: e.staged, apply: true, replace: true }, true);
+      carried.push(e.skeleton + "/" + e.name);
     }
-    result.backup = undefined; // the scratch file's backup means nothing to the user
+    const result = await addAnimationLocked(config, cli, { ...o, skeleton, project: build }, true);
+    const saved = pickSkeleton(await loadProject(config, cli, build), skeleton).doc.animations?.[name];
+    if (!saved) throw new UserError("Staging verification lost the requested animation.");
+    const entries = [...keep, {
+      skeleton, name, staged: saved, writtenAt: new Date().toISOString(),
+      projectAtWrite: JSON.stringify(original.doc.animations?.[name]) ?? null,
+    }];
+    copyFileSync(build, next, constants.COPYFILE_EXCL);
+    const fileHash = sha256File(build);
+    if (sha256File(next) !== fileHash) throw new UserError("Staging file copy failed verification.");
+    assertUnchanged(o.project);
+    assertUnchanged(staging);
+    if (existsSync(staging)) {
+      result.backup = createBackup(config, staging, "before staging update");
+      assertUnchanged(staging);
+      renameSync(next, staging);
+    } else {
+      copyFileSync(next, staging, constants.COPYFILE_EXCL);
+    }
+    writeManifest(config, { ...m, staging: realFile(staging), fileHash, sourceHash, entries });
+    result.project = staging;
+    result.staged = {
+      project: o.project, stagedProject: staging, reused: !stale, pending: groups(entries),
+      ...(carried.length ? { carried } : {}), ...(c.imported.length ? { imported: c.imported } : {}),
+      importSteps: importSteps(staging, groups(entries)),
+    };
+    return result;
+  } finally {
+    rmSync(build, { force: true });
+    rmSync(next, { force: true });
   }
-  result.project = staging;
-
-  // Record what was verified, as Spine exported it from the staging copy.
-  const stagedDoc = pickSkeleton(await loadProject(config, cli, staging), skeleton).doc;
-  const projectDoc = pickSkeleton(c.proj, skeleton).doc;
-  const projectNow = projectDoc.animations?.[name];
-  const keep = c.pending.filter((e) => !same(e) && !dropped.includes(`${e.skeleton}/${e.name}`));
-  const entries: StagingEntry[] = [...keep, {
-    skeleton, name, staged: stagedDoc.animations![name]!,
-    projectAtWrite: pendingHere ? pendingHere.projectAtWrite : projectNow ? JSON.stringify(projectNow) : null,
-    writtenAt: new Date().toISOString(),
-  }];
-  writeManifest(config, { ...m, staging: realFile(staging), entries });
-  const pending = groups(entries);
-  result.staged = {
-    project: o.project, stagedProject: staging, reused: !stale, pending,
-    ...(carried.length ? { carried } : {}), ...(dropped.length ? { dropped } : {}),
-    ...(c.imported.length ? { imported: c.imported } : {}), ...(c.changed.length ? { changed: c.changed } : {}),
-    importSteps: importSteps(staging, pending),
-  };
-  return result;
 }
 
 /** Cheap view of a staging copy for status (no CLI): what spine-mcp wrote into it, not yet checked against the project. */
@@ -178,5 +200,9 @@ export function stagingSnapshot(config: Config, project: string, staging = stagi
   const exists = existsSync(staging);
   const m = readManifest(config, project, staging);
   if (!exists && !m.entries.length) return undefined;
+  if (exists) {
+    try { resolveStagingPath(config, project, staging); }
+    catch (e) { return { staging, exists, conflict: (e as Error).message }; }
+  }
   return { staging, exists, olderThanProject: exists && stagingStale(project, staging), written: groups(m.entries) };
 }

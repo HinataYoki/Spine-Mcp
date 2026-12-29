@@ -72,5 +72,12 @@ it.skipIf(process.env.SPINE_INTEGRATION !== "1")("refreshes DFY in place without
   expect(readFileSync(a.firstFrame).equals(before)).toBe(false);
   expect((await draft(12)).changedFrames).toBe(0);
   expect(run).not.toHaveBeenCalled();
+  const extended = editAnimation(doc.animations!.idle!, [
+    { op: "set", path: ["bones", "头", "rotate"], keys: [{ time: 8, value: 3 }] },
+  ]);
+  const longer = (await addAnimation(config, cli, { project, name: "extended", animation: extended, livePreview: true })).livePreview!;
+  expect(longer.project).toBe(a.project);
+  expect(longer.reused).toBe(false);
+  expect(longer.note).toContain("Reopen");
   expect(readFileSync(project).equals(original)).toBe(true);
 });

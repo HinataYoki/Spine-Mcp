@@ -91,3 +91,52 @@ it("does not cache failed version checks or bypass them with allowUpgrade", asyn
   await edit("head", "rotate", { value: 18 });
   expect(pose()).toEqual([18, -4]);
 });
+
+it("refuses unknown or edited staging files during status, preview and apply", async () => {
+  const { dir, call, edit, project } = fixture();
+  const file = join(dir, "test-mcp-staging.spine");
+  const original = readFileSync(project, "utf8");
+  const opts = { editor: "staging" };
+  writeFileSync(file, "independent draft");
+  await expect(call("spine_editor_status")).rejects.toThrow(/Staging conflict/);
+  for (const apply of [false, true]) {
+    await expect(edit("head", "rotate", { value: 7 }, { ...opts, apply })).rejects.toThrow(/Staging conflict/);
+    expect(readFileSync(file, "utf8")).toBe("independent draft");
+  }
+  const picked = join(dir, "unique.spine");
+  await edit("head", "rotate", { value: 7 }, { ...opts, stagingPath: picked });
+  writeFileSync(picked, "manually saved");
+  await expect(edit("head", "rotate", { value: 9 }, { ...opts, stagingPath: picked })).rejects.toThrow(/Staging conflict/);
+  expect(readFileSync(picked, "utf8")).toBe("manually saved");
+  expect(readFileSync(project, "utf8")).toBe(original);
+});
+
+it("reuses a verified destination and stacks edits without changing the open original", async () => {
+  const { dir, edit, pose, call, config } = fixture();
+  setEditorProbe({ processes: () => null, settingsDir: config.workDir });
+  const a = await edit("head", "rotate", { value: 10 });
+  const b = await edit("hip", "translate", { y: -11 });
+  expect(b.staged.reused).toBe(true);
+  expect(a.project).toBe(b.project);
+  expect(pose(a.project)).toEqual([10, -11]);
+  expect(pose()).toEqual([6, -4]);
+  expect(b.backup.file).toMatch(/\.bak$/);
+  expect((await call("spine_editor_status")).pending[0].animations).toEqual(["idle"]);
+  await expect(edit("hip", "translate", { y: -9 }, { project: a.project })).rejects.toThrow(/original project/);
+  expect(readdirSync(dir).filter(p => p.endsWith(".spine"))).toHaveLength(2);
+  await expect(edit("head", "rotate", { value: 10 }, { editor: "inPlace" })).rejects.toThrow(/Close/);
+});
+
+it("keeps the previous draft after a source conflict and restores a .bak through its id", async () => {
+  const { project, doc, edit, pose, call } = fixture();
+  const stage = await edit("head", "rotate", { value: 10 }, { editor: "staging" });
+  const changed = doc();
+  changed.animations!.idle!.bones!.head!.rotate![1]!.value = 33;
+  writeFileSync(project, JSON.stringify(changed));
+  await expect(edit("head", "rotate", { value: 12 }, { editor: "staging" })).rejects.toThrow(/changed/);
+  expect(pose(stage.project)).toEqual([10, -4]);
+  const real = await edit("head", "rotate", { value: 12 }, { editor: "inPlace" });
+  expect(real.destination).toEqual({ mode: "inPlace", file: project });
+  expect((await call("spine_restore_backup", { backupId: real.backup.id, apply: true })).mode).toBe("restored");
+  expect(pose()).toEqual([33, -4]);
+});

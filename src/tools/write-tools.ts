@@ -20,6 +20,7 @@ import { updateImages, type UpdateImagesOptions } from "../spine/imageupdate.js"
 import { assertInputPath, loadProject, pickSkeleton, UserError } from "../spine/project.js";
 import type { AnimationJson } from "../spine/types.js";
 import { transferAnimation } from "../spine/transfer.js";
+import { pendingSource } from "../spine/staging.js";
 import { addAnimation } from "../spine/write.js";
 import { recordStep } from "../spine/trajectory.js";
 import { guarded, guardedProject, json, livePreview, whole } from "./util.js";
@@ -142,7 +143,7 @@ export function registerWriteTools(server: McpServer, config: Config, cli: Spine
     annotations: { readOnlyHint: false, destructiveHint: false },
   }, guardedProject(async ({ project: p, skeleton, source, name, ops, livePreview, apply, replace, loopAnimations, editor: mode, stagingPath: sp, allowUpgrade: up }) => {
     const s = pickSkeleton(await loadProject(config, cli, p), skeleton);
-    const src = s.doc.animations?.[source];
+    const src = pendingSource(config, p, s.name, source, s.doc.animations?.[source], mode, sp);
     if (!src) throw new UserError(`Animation "${source}" not found. Available: ${Object.keys(s.doc.animations ?? {}).join(", ")}`);
     const { animation, notes } = deriveAnimationWithNotes(src, ops as DeriveOp[], { skeleton: s.doc });
     return json({ source, ops, deriveNotes: notes, ...(await addAnimation(config, cli, { project: p, skeleton: s.name, name, animation, livePreview, apply, replace, loopAnimations, editor: mode, stagingPath: sp, allowUpgrade: up, trace: { tool: "spine_derive_animation", detail: `${(ops as { op: string }[]).map((o) => o.op).join("+")} from ${source}` } })) });

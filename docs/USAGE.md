@@ -40,7 +40,7 @@
 ```
 
 2. 在 Spine 打开返回的 `livePreview.project`，切到「动画」并选择 `preview`，可播放或停在某一帧。将两个 `-9` 改为 `12` 后重发完整请求。每次从磁盘上的源动画开始，之前的试改不会叠加。若校验有错误，先检查 `issues`，窗口仍显示上一版。
-3. 同一工作目录、源工程、骨架、时长共用预览，换动作名也会刷新该窗口。改变时长后查看返回路径，路径不同就打开对应工程。`reused` 表示复用了预览工程，`changedFrames` 是实际替换的图片数，均不代表编辑器已完成刷新。
+3. 同一工作目录、源工程、骨架、时长共用预览，换动作名也会刷新该窗口。改变时长会在相同路径重建换图时间线，按返回提示重新打开这个预览。`reused` 表示复用了预览工程，`changedFrames` 是实际替换的图片数，均不代表编辑器已完成刷新。
 4. 满意后保留完整参数，移除 `livePreview` 并设置 `apply: true`。按返回的 `staged.importSteps` 导入真正的动画。预览工程只用来观看，无需保存或导回原件。
 
 首次会缓存源工程、打包图集并生成独立工程。缓存有效时，重复请求只需在本机渲染候选动画，刷新有变化的 PNG。原工程重新保存、素材变更或缓存失效时会重新准备数据。缓存位于 MCP 工作目录的 `live-preview/`，关闭相关预览后可清理。
@@ -149,6 +149,20 @@
 
 `factor: 1.2` 表示时长变成 1.2 倍。操作按顺序执行，完整列表见 [工具参考](REFERENCE.md#derive-operations)。已有外部动作可以用 `spine_transfer_animation` 映射到目标骨架；自己编写的完整动画 JSON 使用 `spine_add_animation`。
 
+## 连续修改同一个文件
+
+要把修改保存在原工程内，先保存并关闭该工程。使用同一个 `project` 路径和 `editor: "inPlace"`。修改已有动作时将 `source` 和 `name` 都设为当前名字，显式传 `replace: true`。先执行以下试算，确认 `destination` 指向原件、目标骨架和键无误，再在已有写入授权下将 `apply` 改为 `true`。后续只需提交新增的编辑。
+
+```json
+{"project":"D:/Art/Hero.spine","source":"idle","name":"idle","editor":"inPlace",
+ "replace":true,"apply":false,
+ "edits":[{"op":"set","path":["bones","head","rotate"],"keys":[{"time":0.2,"value":6}]}]}
+```
+
+`auto` 在检测不到运行中的编辑器时直接修改原件。编辑器打开或进程状态未知时，默认复用一份 `Hero-mcp-staging.spine`。继续使用**原始工程路径**、相同的 `editor` 和可选的 `stagingPath`，将 `source` 设为上次写入的动作名。编辑和派生会读入该动作已验证的暂存值。用 `editor: "staging"` 可以在关闭编辑器后继续暂存。待导入版本不会自动合回原件。发现同名未知文件、手工修改或旧版无指纹的副本时，先保留该文件、对比改动，再选一个未使用的路径。不要以暂存文件为源再套一层暂存。
+
+同一进程的编辑、派生、生成、转移动画和恢复从读取目标开始排队。其他 MCP 进程同时写同一文件会收到冲突。编辑器不会持有 MCP 的锁，请勿在执行过程中手工保存。CLI 无法核实版本时只使用试算或暂存。团队配置无法代替当次请求授权写入、强制恢复或升级。
+
 ## 预览并在 Spine 中接手
 
 调用 `spine_render_frames`：
@@ -171,7 +185,7 @@
 
 实际写入前会建立备份，通过官方 CLI 仅导入目标动画，并回读核对目标动画、其他动画和骨架结构；不匹配时回滚。检查返回的 `verification` 和 `differences`。
 
-`spine_list_backups` 查看工程备份，`spine_restore_backup` 按 `backupId` 恢复。恢复同样默认 dry-run，并在实际恢复前保存当前文件。备份存放在 `SPINE_MCP_WORKDIR`，更换该目录会改变可见备份列表。
+`spine_list_backups` 查看工程备份，`spine_restore_backup` 按 `backupId` 恢复。恢复同样默认 dry-run，并在实际恢复前保存当前文件。新备份是 `SPINE_MCP_WORKDIR/backups` 中的 `.bak`，按原记录也能恢复旧版 `.spine` 备份。恢复时若编辑器打开或状态不明会停止，确认不会覆盖其他编辑后才可显式使用 `force`。更换该目录会改变可见备份列表。
 
 <a id="faces"></a>
 ## 面部与附件形变

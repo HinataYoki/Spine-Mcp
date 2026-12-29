@@ -98,9 +98,16 @@ export async function publishPreview(config: Config, cli: SpineCli, project: str
     throw new UserError("Project or images changed during preview. Retry with the saved project.");
   }
 
-  const dir = join(root, id("v1", timeline.doc));
+  // One generated workspace per skeleton, even when a timing edit changes the frame count.
+  const dir = join(root, "current");
   const output = join(dir, "preview.spine");
-  const reused = existsSync(output);
+  const receipt = join(dir, "timeline.txt");
+  const signature = id("v2", timeline.doc, config.spineVersion);
+  const existing = existsSync(output);
+  const [last, digest] = existsSync(receipt) ? readFileSync(receipt, "utf8").split(" ") : [];
+  const hash = () => createHash("sha256").update(readFileSync(output)).digest("hex");
+  if (existing && digest !== hash()) throw new UserError("Preview file was edited outside MCP. Save it elsewhere before regenerating.");
+  const reused = existing && last === signature;
   const target = (i: number) => join(dir, "images", frame(i) + ".png");
   mkdirSync(join(dir, "images"), { recursive: true });
   const tmp = mkdtempSync(join(dir, "publish-"));
@@ -123,12 +130,15 @@ export async function publishPreview(config: Config, cli: SpineCli, project: str
       if (cliFailed(run) || run.warnings.length || !existsSync(created)) {
         throw new UserError("Preview project creation failed: " + run.lines.slice(-4).join(" | "));
       }
-      renameSync(created, output);
+      if (existing && digest !== hash()) throw new UserError("The preview was changed during rendering. Check it before retrying.");
+      retryLocked(() => renameSync(created, output));
+      writeFileSync(receipt, signature + " " + hash());
     }
   } finally { removeQuiet(created); removeQuiet(tmp); }
   return {
     project: output, animation: "preview", frames: timeline.frames, fps: timeline.fps,
     reused, changedFrames, firstFrame: target(0),
-    note: "Open this standalone Spine project once and play preview. Same-duration drafts refresh its images. Default skin, sampled WebGL frames only. Source keys are unchanged.",
+    note: (existing && !reused ? "Timing changed. Reopen this same preview file. " : "Play preview in this standalone project. ") +
+      "Same-duration drafts refresh its images. Default skin, sampled WebGL frames only. Source keys are unchanged.",
   };
 }
