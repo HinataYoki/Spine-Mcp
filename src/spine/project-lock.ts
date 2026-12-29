@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileKeyOr } from "../platform.js";
 import { sha256File } from "./backup.js";
@@ -13,10 +12,15 @@ const scope = new AsyncLocalStorage<Map<string, string | null>>();
 const keyFor = (file: string) => fileKeyOr(join(fileKeyOr(dirname(resolve(file))), basename(file)));
 const fingerprint = (file: string) => existsSync(file) ? sha256File(file) : null;
 
+/** macOS allows 103 bytes. A process-specific TMPDIR can also split one project's lock across clients. */
+export function projectLockAddress(key: string, platform: NodeJS.Platform = process.platform): string {
+  const id = createHash("sha256").update(key).digest("hex").slice(0, 32);
+  return platform === "win32" ? "\\\\.\\pipe\\spine-mcp-" + id : "/tmp/spine-mcp-" + id + ".sock";
+}
+
 /** A named local IPC endpoint is the OS lock. No network port, lock file beside the art, or stale PID. */
 async function reserve(key: string) {
-  const id = createHash("sha256").update(key).digest("hex").slice(0, 32);
-  const path = process.platform === "win32" ? "\\\\.\\pipe\\spine-mcp-" + id : join(tmpdir(), "spine-mcp-" + id + ".sock");
+  const path = projectLockAddress(key);
   const owner = createServer(socket => socket.destroy());
   await new Promise<void>((ready, reject) => {
     owner.once("error", (e: NodeJS.ErrnoException) => reject(e.code === "EADDRINUSE" || e.code === "EACCES"
