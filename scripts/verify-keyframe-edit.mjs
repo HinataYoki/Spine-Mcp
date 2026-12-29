@@ -22,7 +22,7 @@ const results = [];
 try {
   await client.connect(transport);
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 39);
+  assert.equal(tools.length, 42);
   async function call(name, args) {
     const r = await client.callTool({ name, arguments: args }, undefined, { timeout: 180000 });
     const text = r.content.find(c => c.type === "text")?.text ?? "";

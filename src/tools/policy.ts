@@ -9,6 +9,7 @@ import { pruneDir } from "../spine/project.js";
 
 export const RESPONSE_CHARS = 8_000;
 export const ANIMATION_TOOLS = new Set([
+  "spine_editor_guide", "spine_read_report", "spine_probe_motion",
   "spine_doctor", "spine_status", "spine_editor_status", "spine_project_info", "spine_export_json",
   "spine_inspect", "spine_validate", "spine_measure", "spine_render_frames",
   "spine_add_animation", "spine_edit_animation", "spine_derive_animation", "spine_generate_animation",
@@ -43,7 +44,7 @@ export function boundResult(config: Config, tool: string, result: CallToolResult
   const summary = preview(parsed);
   const envelope: Record<string, unknown> = {
     truncated: true, tool, totalChars: original.length, report: `spine-report://${id}/0`, file,
-    hint: "Summary only. Read report resource pages when needed; local file contains full text.",
+    hint: "Summary only. Call spine_read_report with the report URI, or use the local file.",
     summary,
   };
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -82,16 +83,27 @@ export function installToolPolicy(server: McpServer, config: Config, toolset: st
   server.registerResource("spine-report", new ResourceTemplate("spine-report://{id}/{offset}", { list: undefined }), {
     description: "Full tool report, 8000-character pages. Follow next URI; reports are limited to the latest 40 files.",
     mimeType: "application/json",
-  }, async (uri, vars) => {
-    const id = String(vars.id), offsetText = String(vars.offset);
-    if (!/^[a-f0-9]{64}$/.test(id) || !/^\d{1,12}$/.test(offsetText)) throw new McpError(ErrorCode.InvalidParams, "Invalid report URI.");
-    const file = join(config.workDir, "reports", `${id}.json`);
-    if (!existsSync(file)) throw new McpError(ErrorCode.InvalidParams, "Report expired or not found; run the tool again.");
-    const text = readFileSync(file, "utf8"), offset = Number(offsetText);
-    return { contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify({
-      offset, totalChars: text.length, text: text.slice(offset, offset + RESPONSE_CHARS),
-      next: offset + RESPONSE_CHARS < text.length ? `spine-report://${id}/${offset + RESPONSE_CHARS}` : null,
-    }) }] };
-  });
+  }, async (uri) => ({
+    contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(reportPage(config, uri.href)) }],
+  }));
   return server;
+}
+
+/** A single bounded page format for both native resources and tools-only bridges. */
+export function reportPage(config: Config, uri: string) {
+  const match = /^spine-report:\/\/([a-f0-9]{64})\/(\d{1,12})$/.exec(uri);
+  if (!match) throw new McpError(ErrorCode.InvalidParams, "Invalid report URI.");
+  const id = match[1]!, offset = Number(match[2]);
+  const file = join(config.workDir, "reports", id + ".json");
+  if (!existsSync(file)) throw new McpError(ErrorCode.InvalidParams, "Report expired or not found. Run the tool again.");
+  const full = readFileSync(file, "utf8");
+  if (offset > full.length) throw new McpError(ErrorCode.InvalidParams, "Invalid report offset.");
+  let end = Math.min(offset + RESPONSE_CHARS - 200, full.length);
+  for (;;) {
+    if (end < full.length && /[\uD800-\uDBFF]/.test(full[end - 1]!)) end--;
+    const page = { offset, totalChars: full.length, text: full.slice(offset, end),
+      next: end < full.length ? "spine-report://" + id + "/" + end : null };
+    if (JSON.stringify(page).length <= RESPONSE_CHARS) return page;
+    end = offset + Math.floor((end - offset) * 0.8);
+  }
 }

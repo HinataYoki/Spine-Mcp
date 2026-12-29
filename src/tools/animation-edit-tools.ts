@@ -11,7 +11,7 @@ import { guardedProject, json, livePreview } from "./util.js";
 export function registerAnimationEditTools(server: McpServer, config: Config, cli: SpineCli) {
   server.registerTool("spine_edit_animation", {
     title: "Copy and edit animation keyframes",
-    description: "Copy source and edit in order. [] duplicates. Path e.g. ['bones','head','rotate']. set replaces whole keys at matching seconds. Normalized easing, absolute key.curve. Dry-run and apply as in spine_add_animation. See docs/USAGE.md#keyframe-editing.",
+    description: "Edit source keys in order. For revisions keep name=source, replace=true. Dry-run first. See spine_editor_guide section keys.",
     inputSchema: {
       project: z.string(), skeleton: z.string().optional(), source: z.string(), name: z.string(),
       edits: z.array(z.object({

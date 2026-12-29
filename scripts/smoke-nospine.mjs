@@ -19,7 +19,7 @@ async function call(name, args, check = () => true) {
   const ok = !r.isError && check(value); if (!ok) failed++;
   console.log(`${ok ? "ok " : "ERR"} ${name.padEnd(26)} ${String(Date.now() - started).padStart(6)} ms${ok ? "" : `  ${text.slice(0, 260)}`}`); return value;
 }
-console.log(`${tools.length} tools listed`); if (tools.length !== 39) failed++;
+console.log(`${tools.length} tools listed`); if (tools.length !== 42) failed++;
 await call("spine_doctor", {}, r => r.binaryFound === false);
 await call("spine_status", { project }, r => typeof r.sha256 === "string");
 await call("spine_inspect", { input: json }, r => JSON.stringify(r).includes("idle") && JSON.stringify(r).includes("think"));

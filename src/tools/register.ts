@@ -21,6 +21,7 @@ import { sampleAnimation } from "../spine/sample.js";
 import { compareMotion } from "../spine/compare-motion.js";
 import { timingReport } from "../spine/timing.js";
 import { issueCounts, validateSkeleton } from "../spine/validate.js";
+import { registerGuide } from "./guide.js";
 import { guarded, json, MAX_CHARS } from "./util.js";
 
 const inputPath = z.string().describe(".spine, .json or .skel(.bytes)");
@@ -59,9 +60,10 @@ function capped(view: string, entries: { name: string }[], filter?: string, offs
 }
 
 export function registerTools(server: McpServer, config: Config, cli: SpineCli) {
+  registerGuide(server, config, cli);
   server.registerTool("spine_doctor", {
     title: "Check Spine setup",
-    description: "Checks the Spine CLI, editor version and license, spine-core version and work folder. Run first when something fails.",
+    description: "Diagnose launcher, license, runtime and work folder.",
     inputSchema: {},
     annotations: { readOnlyHint: true },
   }, guarded(async () => {
@@ -100,7 +102,7 @@ export function registerTools(server: McpServer, config: Config, cli: SpineCli) 
 
   server.registerTool("spine_project_info", {
     title: "Spine project info",
-    description: "Fast CLI summary (`Spine -i`): editor version, FPS, skeletons, bone/slot/constraint/animation lists. Several paths per call (one ~3 s CLI start).",
+    description: "List saved Spine versions, skeletons and animation names. Use inspect for exact names.",
     inputSchema: { paths: z.array(inputPath).min(1) },
     annotations: { readOnlyHint: true },
   }, guarded(async ({ paths }) => {
@@ -126,7 +128,7 @@ export function registerTools(server: McpServer, config: Config, cli: SpineCli) 
 
   server.registerTool("spine_inspect", {
     title: "Inspect skeleton",
-    description: "Skeleton structure. view summary (default): counts, bone tree, constraints, per-animation stats; bones|slots|skins|constraints: raw section JSON; animation: every timeline with exact keys.",
+    description: "Inspect skeleton sections, summary or exact keys in one animation.",
     inputSchema: {
       input: inputPath, skeleton: skeletonName,
       view: z.enum(["summary", "bones", "slots", "skins", "constraints", "animation"]).optional(),
@@ -173,7 +175,7 @@ export function registerTools(server: McpServer, config: Config, cli: SpineCli) 
 
   server.registerTool("spine_validate", {
     title: "Validate skeleton",
-    description: "Finds problems: duplicate names, bone order, missing references (Spine drops them on import), mesh indices, key order, curves, keys on physics bones; samples every animation in spine-core (NaN, loop seams, clamps, invisible keys, mesh folds, joints opening). face: blinks vs pose changes and mouth swaps, lashes while shut, mouth bones, blink timing.",
+    description: "Check structure, references, keys, mesh, motion, loop seams and face timing in spine-core.",
     inputSchema: {
       input: inputPath, skeleton: skeletonName,
       runtime: z.boolean().optional(),

@@ -97,3 +97,42 @@ test("rejects bad inputs instead of reporting a misleading comparison", () => {
   probe(dfy, {...plan,edits:[set(["bones","头","rotate"],[{time:5,value:1}])]}, /equal positive durations/);
   probe(dfy, {...plan,edits:[set(["ik","bad"],[{mix:0}])]}, /Unknown constraint/);
 });
+
+test("stdio serves every editor chapter, motion probe and tool-only report pages", async () => {
+  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+  const { StdioClientTransport } = await import("@modelcontextprotocol/sdk/client/stdio.js");
+  const { rmSync } = await import("node:fs");
+  const root = mkdtempSync(join(tmpdir(), "spine-skill-"));
+  const c = new Client({ name: "spine-skill-check", version: "1" });
+  try {
+    await c.connect(new StdioClientTransport({ command: process.execPath, args: [join(repo, "dist/index.js")],
+      cwd: root, env: { ...process.env, SPINE_MCP_WORKDIR: root, SPINE_MCP_TOOLSET: "core" } }));
+    const call = async (name, args) => {
+      const r = await c.callTool({ name, arguments: args });
+      assert.ok(!r.isError, r.content[0].text);
+      assert.ok(r.content[0].text.length <= 8000);
+      return JSON.parse(r.content[0].text);
+    };
+    const guide = await call("spine_editor_guide", {});
+    assert.equal(guide.skill,"spine-editor");
+    for (const section of guide.sections) {
+      const page = await call("spine_editor_guide", { section });
+      assert.ok(page.content.length > 100 && !page.truncated);
+    }
+    const result = await call("spine_probe_motion", { input:dfy, plan:{...example,...basic} });
+    assert.deepEqual(result,probe(dfy,{...example,...basic}));
+    const report = await call("spine_inspect", { input:dfy, view:"skins" });
+    assert.ok(report.truncated);
+    let uri = report.report, text = "";
+    while (uri) {
+      const page = await call("spine_read_report", { uri });
+      assert.equal(page.offset, text.length);
+      text += page.text;
+      uri = page.next;
+    }
+    assert.equal(text,readFileSync(report.file,"utf8"));
+    for (const [name,args] of [["spine_editor_guide",{section:"../package.json"}],["spine_read_report",{uri:report.file}]]) {
+      assert.ok((await c.callTool({name,arguments:args})).isError);
+    }
+  } finally { await c.close(); rmSync(root, {recursive:true, force:true}); }
+});

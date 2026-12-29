@@ -16,9 +16,7 @@ import { guarded, json } from "./util.js";
 export function registerEditorTools(server: McpServer, config: Config, cli: SpineCli) {
   server.registerTool("spine_editor_status", {
     title: "Spine editor status and import check",
-    description: [
-      "Is a Spine editor window open (and likely on this project)? While it is, writes go to a verified staging copy. With project: what still waits in the staging copy; animations confirms each one after Import Project and a save.",
-    ].join(" "),
+    description: "Check editor and staging status. Pass animations to verify imports after saving.",
     inputSchema: {
       project: z.string().optional(),
       staged: z.string().optional().describe("Staging copy"),
@@ -59,7 +57,7 @@ export function registerEditorTools(server: McpServer, config: Config, cli: Spin
 
   server.registerTool("spine_status", {
     title: "Project status and recent spine-mcp steps",
-    description: "Instant, no CLI: file state, editor window, staging copy, backups, spine-mcp's last steps on the project and outside changes since. Call first when resuming work.",
+    description: "Resume work: file changes, editor, staging, backups and recent steps.",
     inputSchema: {
       project: z.string(),
       recent: z.number().int().min(1).max(50).optional(),

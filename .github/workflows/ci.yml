@@ -40,6 +40,7 @@ jobs:
         env:
           REQUIRE_CHROME: "1"
       - run: npm run build
+      - run: node --test scripts/test-editor-skill.mjs
       # The server over stdio, the tools that need no Spine (a path with a space and non-ASCII letters).
       - run: node scripts/smoke-nospine.mjs
         env:

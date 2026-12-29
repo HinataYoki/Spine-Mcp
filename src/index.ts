@@ -14,10 +14,10 @@ import { profileDefaults } from "./tools/profile.js";
 import { registerAnimationEditTools } from "./tools/animation-edit-tools.js";
 import { installToolPolicy } from "./tools/policy.js";
 
-const INSTRUCTIONS = `Spine 4.3. Absolute paths; seconds, degrees, skeleton units. Start with spine_inspect; use spine_doctor for setup failures. Writes default to dry-run: prefer new names, then apply:true. While editor is open, use returned staging project and importSteps. Oversized text returns a summary and paged report resource; read only needed pages. CLI calls are serialized and cached. SPINE_MCP_TOOLSET: core=minimal, animation=default, all=optional asset/QA/media/Unity tools.`;
+const INSTRUCTIONS = `Spine 4.3. Absolute paths; seconds, degrees, skeleton units. Read spine_editor_guide for the task, especially section mcp before writes. Start with spine_inspect, use spine_doctor for setup failures. Writes default to dry-run. Verify destination, reuse project and name for requested revisions, then apply:true. While editor is open, use returned staging project and importSteps. Oversized text returns a summary and paged report resource; call spine_read_report with the returned URI. CLI calls are serialized and cached. SPINE_MCP_TOOLSET: core=minimal, animation=default, all=optional asset/QA/media/Unity tools.`;
 
 const config = loadConfig();
-const server = profileDefaults(installToolPolicy(new McpServer({ name: "spine-mcp", version: "0.70.1" }, {
+const server = profileDefaults(installToolPolicy(new McpServer({ name: "spine-mcp", version: "0.71.0" }, {
   instructions: INSTRUCTIONS, maxToolInputElements: 250_000,
 }), config, process.env.SPINE_MCP_TOOLSET ?? "animation"), config);
 const cli = new SpineCli(config);

@@ -16,7 +16,7 @@
 
 当文本结果仍超过 8000 字符时，会返回 `truncated: true`、摘要、`file` 和 `report`。支持 MCP resources 的客户端可读取 `spine-report://…/0`，按返回的 `next` 逐页继续；其他客户端可以按需读取 `file`。报告缓存最多保留 40 份，过期后重新调用工具。
 
-默认只有 15 个常用动画工具。需要下文的转移、素材、视频、物理 QA、运行时导出或 Unity 等扩展功能时，设置 `SPINE_MCP_TOOLSET=all` 并重启 MCP。完整参数参考对应全部工具模式。
+默认提供 18 个工具，包含 `spine_editor_guide`、`spine_probe_motion` 和 `spine_read_report`。需要下文的转移、素材、视频、物理 QA、运行时导出或 Unity 等扩展功能时，设置 `SPINE_MCP_TOOLSET=all` 并重启 MCP。完整参数参考对应全部工具模式。
 
 ## Live preview
 

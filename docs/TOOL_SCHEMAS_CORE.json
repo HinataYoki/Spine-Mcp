@@ -1,12 +1,100 @@
 {
   "说明": "工具参数参考。以客户端 tools/list 为准。",
   "toolset": "core",
-  "工具数量": 11,
+  "工具数量": 14,
   "tools": [
+    {
+      "name": "spine_editor_guide",
+      "description": "Start here for Spine 4.3 authoring. Read the bundled editor skill by section before editing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "enum": [
+              "index",
+              "mcp",
+              "keys",
+              "probe",
+              "editor",
+              "controls",
+              "assets",
+              "animation",
+              "study"
+            ]
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "spine_read_report",
+      "description": "Read a report or next page using its spine-report:// URI.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uri"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "spine_probe_motion",
+      "description": "Compare source and proposed keys in memory. Pass input, optional skeleton and plan (source, edits, bones, loop). See spine_editor_guide section probe.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "skeleton": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "input",
+          "plan"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
     {
       "name": "spine_doctor",
       "title": "Check Spine setup",
-      "description": "Checks the Spine CLI, editor version and license, spine-core version and work folder. Run first when something fails.",
+      "description": "Diagnose launcher, license, runtime and work folder.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -22,7 +110,7 @@
     {
       "name": "spine_project_info",
       "title": "Spine project info",
-      "description": "Fast CLI summary (`Spine -i`): editor version, FPS, skeletons, bone/slot/constraint/animation lists. Several paths per call (one ~3 s CLI start).",
+      "description": "List saved Spine versions, skeletons and animation names. Use inspect for exact names.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -50,7 +138,7 @@
     {
       "name": "spine_inspect",
       "title": "Inspect skeleton",
-      "description": "Skeleton structure. view summary (default): counts, bone tree, constraints, per-animation stats; bones|slots|skins|constraints: raw section JSON; animation: every timeline with exact keys.",
+      "description": "Inspect skeleton sections, summary or exact keys in one animation.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -126,7 +214,7 @@
     {
       "name": "spine_validate",
       "title": "Validate skeleton",
-      "description": "Finds problems: duplicate names, bone order, missing references (Spine drops them on import), mesh indices, key order, curves, keys on physics bones; samples every animation in spine-core (NaN, loop seams, clamps, invisible keys, mesh folds, joints opening). face: blinks vs pose changes and mouth swaps, lashes while shut, mouth bones, blink timing.",
+      "description": "Check structure, references, keys, mesh, motion, loop seams and face timing in spine-core.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -485,7 +573,7 @@
     {
       "name": "spine_edit_animation",
       "title": "Copy and edit animation keyframes",
-      "description": "Copy source and edit in order. [] duplicates. Path e.g. ['bones','head','rotate']. set replaces whole keys at matching seconds. Normalized easing, absolute key.curve. Dry-run and apply as in spine_add_animation. See docs/USAGE.md#keyframe-editing.",
+      "description": "Edit source keys in order. For revisions keep name=source, replace=true. Dry-run first. See spine_editor_guide section keys.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -616,7 +704,7 @@
     {
       "name": "spine_editor_status",
       "title": "Spine editor status and import check",
-      "description": "Is a Spine editor window open (and likely on this project)? While it is, writes go to a verified staging copy. With project: what still waits in the staging copy; animations confirms each one after Import Project and a save.",
+      "description": "Check editor and staging status. Pass animations to verify imports after saving.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -649,7 +737,7 @@
     {
       "name": "spine_status",
       "title": "Project status and recent spine-mcp steps",
-      "description": "Instant, no CLI: file state, editor window, staging copy, backups, spine-mcp's last steps on the project and outside changes since. Call first when resuming work.",
+      "description": "Resume work: file changes, editor, staging, backups and recent steps.",
       "inputSchema": {
         "type": "object",
         "properties": {

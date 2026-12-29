@@ -31,11 +31,11 @@ npm run build
 
 启动后先让 AI 调用 `spine_doctor` 检查安装，再提供工程的绝对路径。MCP 进程通过标准输入输出通信；直接运行 `npm start` 后会等待客户端请求。
 
-默认加载动画制作所需的 15 个工具，减少工具定义占用的上下文。需要完整的素材、绑定、媒体、QA 和 Unity 功能时，在客户端配置的 `env` 中添加 `"SPINE_MCP_TOOLSET": "all"`，并重启 MCP。全部模式提供 39 个工具。
+默认加载动画制作所需的 18 个工具，减少工具定义占用的上下文。需要完整的素材、绑定、媒体、QA 和 Unity 功能时，在客户端配置的 `env` 中添加 `"SPINE_MCP_TOOLSET": "all"`，并重启 MCP。全部模式提供 42 个工具。
 
-若主要使用 AI 编写关键帧，可设置 `"SPINE_MCP_TOOLSET": "core"`，仅加载检查、预览、增改动画和备份所需的 11 个工具；此模式不加载生成器与动画派生的大参数定义。
+若主要使用 AI 编写关键帧，可设置 `"SPINE_MCP_TOOLSET": "core"`，仅加载检查、预览、增改动画和备份所需的 14 个工具；此模式不加载生成器与动画派生的大参数定义。
 
-单次文本结果超过 8000 字符时会返回摘要、完整报告文件和可分页读取的 MCP resource 链接。按需读取报告页即可；图片预览不受文本预算限制。
+单次文本结果超过 8000 字符时会返回摘要、完整报告文件和可分页读取的 MCP resource 链接。按需读取报告页即可，纯工具客户端可调用 `spine_read_report` 并传入 `uri`；图片预览不受文本预算限制。
 
 ## 可以做什么
 
@@ -68,9 +68,9 @@ npm run build
 
 ## Spine Editor Skill
 
-[spine-editor](skills/spine-editor/SKILL.md) 提供编辑器操作、绑定诊断、动作设计和 MCP 验收指南。将整个 `skills/spine-editor` 目录放到 Codex 的技能目录后，可在新会话中用 `$spine-editor` 指定使用。
+[spine-editor](skills/spine-editor/SKILL.md) 提供编辑器操作、绑定诊断、动作设计和 MCP 验收指南。MCP 启动后直接调用 `spine_editor_guide`，先读索引，再按 `section` 取 `mcp`、`keys`、`probe` 等章节。无需向 Magpie 或客户端单独安装 Skill。
 
-需要预测关节或骨尖的运动时，可用[只读试算](skills/spine-editor/references/probe.md)比较源动作与候选关键帧。脚本需要本仓库的构建产物。执行 `npm run build` 后可用 `node --test scripts/test-editor-skill.mjs` 运行回归测试。
+需要预测关节或骨尖的运动时，可调用 `spine_probe_motion` 做[只读试算](skills/spine-editor/references/probe.md)比较源动作与候选关键帧。脚本需要本仓库的构建产物。执行 `npm run build` 后可用 `node --test scripts/test-editor-skill.mjs` 运行回归测试。
 
 ## 文档
 
@@ -78,7 +78,7 @@ npm run build
 | --- | --- |
 | [使用指南](docs/USAGE.md) | 检查工程、生成草稿、编辑关键帧、预览和人工接手 |
 | [GitHub MCP 调研](research/08-editor-preview.md) | Spine、Blender 和 Unity 的编辑器集成方式与选型 |
-| [工具参考](docs/REFERENCE.md) | 39 个工具的用途、路径格式、参数与环境变量 |
+| [工具参考](docs/REFERENCE.md) | 42 个工具的用途、路径格式、参数与环境变量 |
 | [参数参考](docs/TOOL_SCHEMAS.json) | MCP 工具的完整参数定义 |
 
 ## 上游来源

@@ -1,9 +1,20 @@
 {
   "name": "spine-mcp",
-  "version": "0.70.1",
+  "version": "0.71.0",
   "description": "用于 Spine 4.3 工程检查、简单骨骼动画草稿、官方 CLI 导入和验证的本地 MCP 工具",
   "type": "module",
   "private": true,
+  "files": [
+    "dist/**/*.js",
+    "skills/spine-editor/SKILL.md",
+    "skills/spine-editor/agents/openai.yaml",
+    "skills/spine-editor/references/*.md",
+    "skills/spine-editor/scripts/probe-motion.mjs",
+    "research/conformance/baseline-*.json",
+    "docs/*.md",
+    "docs/TOOL_SCHEMAS*.json",
+    "THIRD_PARTY_NOTICES.md"
+  ],
   "license": "MIT",
   "keywords": [
     "spine",
@@ -26,6 +37,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
     "dev": "tsc -p tsconfig.json --watch",
     "start": "node dist/index.js",
     "test": "vitest run",

@@ -1,13 +1,16 @@
 # 工具参考
 
-以下表格介绍 39 个工具的用途和写入范围；完整参数以 MCP 的 `tools/list` 为准，也可以查阅 [参数参考](TOOL_SCHEMAS.json)。标为“只读”的工具仍可能写入缓存或生成预览，不修改输入工程。
+以下表格介绍 42 个工具的用途和写入范围；完整参数以 MCP 的 `tools/list` 为准，也可以查阅 [参数参考](TOOL_SCHEMAS.json)。标为“只读”的工具仍可能写入缓存或生成预览，不修改输入工程。
 
-默认 `SPINE_MCP_TOOLSET=animation` 提供 15 个动画工具：[默认参数参考](TOOL_SCHEMAS_ANIMATION.json)。下表的其他工具需要设置 `SPINE_MCP_TOOLSET=all` 并重启 MCP。
+默认 `SPINE_MCP_TOOLSET=animation` 提供 18 个动画工具：[默认参数参考](TOOL_SCHEMAS_ANIMATION.json)。下表的其他工具需要设置 `SPINE_MCP_TOOLSET=all` 并重启 MCP。
 
 ## 工程与诊断
 
 | 工具 | 用途 | 写入范围 |
 | --- | --- | --- |
+| spine_editor_guide | 按章节读取配套的 Spine 编辑器技能 | 只读 |
+| spine_probe_motion | 对照修改前后的骨骼、骨尖和约束采样 | 只读 |
+| spine_read_report | 用报告 URI 分页读取完整结果 | 只读 |
 | spine_doctor | CLI、版本、授权、runtime、媒体程序检查 | 只读 |
 | spine_status | 文件状态、staging、备份、近期步骤 | 只读 |
 | spine_editor_status | 编辑器状态及 staging 动画导入检查 | 只读 |
@@ -92,7 +95,7 @@
 - 骨骼旋转使用 `value`；位移和缩放使用 `x`、`y`；时间为秒。
 - 4.3 的贝塞尔为绝对坐标，多个通道依次各写四个值。
 - `apply` 默认关闭；`replace` 必须显式允许才能替换同名动画。
-- `editor: "auto"` 在编辑器打开或状态未知时使用 staging；`staging` 总是写旁路副本；`inPlace` 强制写指定文件，需确保编辑器不会用旧内存副本覆盖它。
+- `editor: "auto"` 在编辑器打开或状态未知时使用 staging；`staging` 总是写旁路副本；`inPlace` 指定原地编辑，版本或编辑器状态不明时停止，需确保编辑器不会用旧内存副本覆盖它。
 - `allowUpgrade` 允许把旧主次版本工程写成固定 CLI 版本；更换版本先做副本和兼容检查。
 - 写入返回 `verification`：核对 `animationMatches`、`otherAnimationsUnchanged`、`structureUnchanged` 及 `differences`。
 - `spine_restore_backup` 为恢复操作；默认 dry-run。`force` 可绕过编辑器打开检查，不作为日常流程。
@@ -102,7 +105,7 @@
 | 变量 | 含义／默认 |
 | --- | --- |
 | SPINE_BIN | Windows 默认 C:\Program Files\Spine\Spine.com |
-| SPINE_MCP_TOOLSET | core（11 个基础工具）、animation（默认，15 个动画工具）、all（39 个完整工具） |
+| SPINE_MCP_TOOLSET | core（14 个基础工具）、animation（默认，18 个动画工具）、all（42 个完整工具） |
 | SPINE_VERSION | 固定 CLI 版本，默认 4.3.26 |
 | SPINE_MCP_WORKDIR | 缓存、备份、操作记录；Windows 默认 %LOCALAPPDATA%\spine-mcp |
 | SPINE_CLI_TIMEOUT_MS | 单次 CLI 超时，默认 180000 毫秒 |

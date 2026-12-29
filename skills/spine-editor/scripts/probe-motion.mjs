@@ -12,15 +12,17 @@ const required = "node probe-motion.mjs <trusted-spine-mcp-root> <skeleton.json>
 async function run() {
   const [repo, file, spec] = process.argv.slice(2);
   check(repo && file && spec, required);
-  const root = resolve(repo);
+  return probeMotion(resolve(repo), json(file), json(spec === "-" ? 0 : spec));
+}
+
+// Imported by the bundled MCP. The server supplies its own installation path and parsed skeleton.
+export async function probeMotion(root, doc, plan) {
   const pkg = json(join(root, "package.json"));
   check(pkg.name === "spine-mcp", "Expected a trusted spine-mcp checkout with dist/ already built.");
   const load = name => import(pathToFileURL(join(root, "dist", "spine", name + ".js")).href);
   const [{ editAnimation }, { zeroTinyValues }, { loadSkeletonData, spine }, { sampleAnimation }] =
     await Promise.all(["keyframes", "write", "runtime", "sample"].map(load));
-  const doc = json(file);
   check(/^4\.3(?:\.|$)/.test(doc.skeleton?.spine ?? "") && Array.isArray(doc.bones), "Expected one exported Spine 4.3 skeleton JSON.");
-  const plan = json(spec === "-" ? 0 : spec);
   check(plan.apply !== true, "Read-only probe: remove apply or set it to false.");
   const { source, edits, bones, times = [], skin, loop, warmupLoops = 0, fps = doc.skeleton.fps ?? 30 } = plan;
   check(typeof source === "string" && Object.hasOwn(doc.animations ?? {}, source), "Unknown source animation.");
@@ -118,7 +120,7 @@ async function run() {
     changes };
 }
 
-run().then(r => console.log(JSON.stringify(r, null, 2))).catch(e => {
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) run().then(r => console.log(JSON.stringify(r, null, 2))).catch(e => {
   console.error(e.message);
   process.exitCode = 1;
 });

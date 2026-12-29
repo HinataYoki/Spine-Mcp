@@ -21,7 +21,7 @@ for (const toolset of ["core", "animation", "all"]) {
     await client.connect(transport);
     const initializationMs = performance.now() - started;
     const { tools } = await client.listTools();
-    assert.equal(tools.length, toolset === "all" ? 39 : toolset === "core" ? 11 : 15);
+    assert.equal(tools.length, toolset === "all" ? 42 : toolset === "core" ? 14 : 18);
     const schemaChars = tools.reduce((n, t) => n + JSON.stringify(t).length, 0);
     const latencies = [];
     let maxTextChars = 0;

@@ -28,22 +28,25 @@ async function listTools(toolset?: string) {
 }
 
 // Characters of each listTools entry (JSON): what a client pays to load a tool. Explanations go to docs/USAGE.md.
-const BUDGET = { total: 63_600, perTool: 3_500, tools: { spine_generate_animation: 11_500, spine_derive_animation: 6_000 } as Record<string, number> };
+const BUDGET = { total: 65_000, perTool: 3_500, tools: { spine_generate_animation: 11_500, spine_derive_animation: 6_000 } as Record<string, number> };
 
 describe("tool registration", () => {
   it("keeps the default animation toolset small", async () => {
     const tools = await listTools("animation");
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(18);
     expect(tools.reduce((n, t) => n + JSON.stringify(t).length, 0)).toBeLessThan(32_000);
   });
   it("offers a minimal core toolset without generator schemas", async () => {
     const tools = await listTools("core");
-    expect(tools).toHaveLength(11);
+    expect(tools).toHaveLength(14);
     expect(tools.reduce((n, t) => n + JSON.stringify(t).length, 0)).toBeLessThan(12_000);
   });
-  it("registers all 39 tools with their schemas", async () => {
+  it("registers all 42 tools with their schemas", async () => {
     const tools = await listTools();
-    expect(tools).toHaveLength(39);
+    expect(tools).toHaveLength(42);
+    for (const t of ["spine_editor_guide", "spine_probe_motion", "spine_read_report"]) {
+      expect(tools.find(tool => tool.name === t)?.annotations?.readOnlyHint).toBe(true);
+    }
     const gen = tools.find((t) => t.name === "spine_generate_animation")!;
     const walk = (gen.inputSchema.properties as Record<string, { properties?: Record<string, unknown> }>).walk!;
     expect(Object.keys(walk.properties!)).toEqual(expect.arrayContaining(["view", "sway", "arms", "legs"]));

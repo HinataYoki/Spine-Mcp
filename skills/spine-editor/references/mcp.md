@@ -1,21 +1,21 @@
 # Spine MCP 操作与验收
 
-适配 spine-mcp 0.70.1。先查看实际客户端提供的工具及输入定义，名称可能带有前缀。不要根据服务器简介就断言某个调用入口可用。
+适配 spine-mcp 0.71.0。先查看实际客户端提供的工具及输入定义，名称可能带有前缀。不要根据服务器简介就断言某个调用入口可用。
 
 ## 选择可用的路径
 
 | 工具集 | 能做什么 | 工具不可见时 |
 |---|---|---|
-| core，11 项 | 诊断、状态、工程信息、检查、验证、原生渲染、增加与编辑动画、备份及恢复 | 可先检查动画，再按明确的路径编辑。可用本地代码时可选只读试算 |
-| animation，默认 15 项 | 另有 `spine_export_json`、`spine_measure`、`spine_generate_animation`、`spine_derive_animation` | 大参数工具可能由客户端按需提供。生成器不可用时按实际绑定编写关键帧 |
-| all，39 项 | 另有绑定、美术、跨工程、动画对比、混合检查、媒体及运行时导出 | 没有扩展工具时给出编辑器做法。确需扩展时可说明设置 `SPINE_MCP_TOOLSET=all` 并重启服务，避免为普通动画改动全局配置 |
+| core，14 项 | 内置指南、报告翻页、运动试算、诊断、状态、工程信息、检查、验证、原生渲染、增加与编辑动画、备份及恢复 | 可先检查动画，再按明确的路径编辑。可用本地代码时可选只读试算 |
+| animation，默认 18 项 | 另有 `spine_export_json`、`spine_measure`、`spine_generate_animation`、`spine_derive_animation` | 大参数工具可能由客户端按需提供。生成器不可用时按实际绑定编写关键帧 |
+| all，42 项 | 另有绑定、美术、跨工程、动画对比、混合检查、媒体及运行时导出 | 没有扩展工具时给出编辑器做法。确需扩展时可说明设置 `SPINE_MCP_TOOLSET=all` 并重启服务，避免为普通动画改动全局配置 |
 
 ## 读与定位
 
 - 使用绝对路径。缺少可用输入时先查任务相关工程，多个候选且意图不明时再询问。`spine_doctor` 查 CLI、授权、版本、工作目录和媒体工具。续做先用 `spine_status(project)` 看外部变更、上次写入和暂存。
 - `spine_project_info(paths)` 给出 .spine 的版本、FPS 和骨架列表。`spine_inspect(input)` 可读取 .spine、JSON 或受支持的 .skel/.skel.bytes。多骨架明确 `skeleton`。原生动画导入与渲染需要 .spine。`spine_export_json` 是用于分析的缓存，勿当成原工程编辑。
 - 先查 summary，再按任务取 `bones`、`constraints`、`slots`、`skins`。`view: "animation"` 要传 `animation`，可按 `owner`、`kind` 缩小范围。均为包含匹配，核对精确名称。`kind` 用 `bone.rotate` 等检查结果中的名称，与编辑路径格式不同。
-- 条目按 `nextOffset` 翻页，键按各轨道 `nextKeyOffset` 翻页。文本超出 8000 字符可能收到摘要。`truncated` 时读取需要的报告页或本机 `file`，不要从截断结果推断“没有”。若工具先报结果太大，缩小骨骼范围或采样率。
+- 条目按 `nextOffset` 翻页，键按各轨道 `nextKeyOffset` 翻页。文本超出 8000 字符可能收到摘要。`truncated` 时用 `spine_read_report` 的 `uri` 传 `report`，再按返回的 `next` 翻页，或读取本机 `file`，不要从截断结果推断“没有”。若工具先报结果太大，缩小骨骼范围或采样率。
 - `spine_validate` 记录源工程已有问题和位置。自动循环识别依赖名称，中文名或一次性过渡用 `loopAnimations` 明确实际循环集合。该列表用于校验，运行时是否循环仍由播放配置决定。
 
 ## 选择编辑方式
@@ -34,7 +34,7 @@
 
 ## 先试算，后按目标交付
 
-1. 对四个动画写入工具显式传 `apply: false`。检查 `destination`、`mode`、`issues`、时长、名称、受影响轨道及生成说明。预演不会在工程中创建新动画。特殊情况是 `blocking.save` 会单独写入姿势库，纯只读请求勿传此字段。需要预测局部编辑时可使用[只读脚本](probe.md)。
+1. 对四个动画写入工具显式传 `apply: false`。检查 `destination`、`mode`、`issues`、时长、名称、受影响轨道及生成说明。预演不会在工程中创建新动画。特殊情况是 `blocking.save` 会单独写入姿势库，纯只读请求勿传此字段。需要预测局部编辑时可用 `spine_probe_motion`，见[试算指南](probe.md)。
 2. 只要求分析或试算就停在该范围。要可打开的副本或新动作原生预览，使用 `apply: true`、`editor: "staging"` 和新名字。可选 `stagingPath` 为同目录独立 .spine 文件，以便相对图片路径继续有效。避免占用用户同名副本。要保存到原工程时遵循用户意图，`auto` 在编辑器运行或状态不明时会暂存，关闭时可直接改文件。不要把 `auto` 当成永远只写副本。
 3. 需要直接修改原件时，先保存并关闭该工程，复用同一个 `project`，使用 `editor: "inPlace"`，保持 `source` 和 `name` 同名。`destination` 必须符合意图。不要每一轮都复制工程。`apply`、`replace`、`force` 和 `allowUpgrade` 由当次请求明确指定。同名覆盖仅在确需更新指定版本时用 `replace: true`，与编辑单条轨道的 `mode: "replace"` 分开。旧版本先查兼容性，防止无意升级。不要用 `inPlace` 绕过打开中的编辑器保护。
 4. 实际写入后检查 `verification.animationMatches`、`otherAnimationsUnchanged`、`structureUnchanged` 及 `differences`。失败先读回滚结果，检查文件状态和错误原因，不盲目重试。副本重建时查看 `staged.pending`、`carried`。如果任一待导入动作无法迁移，保留原副本并先处理冲突。
