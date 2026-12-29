@@ -4,18 +4,30 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: macOS runner for this manual check
+        type: choice
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-26-intel
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        # macOS: the platform the Spine and Unity suites run on locally; here its unit tests and the Spine-free smoke.
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Hosted ARM64 capacity can expire a queued job before it starts. Keep Apple Silicon available manually.
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - ${{ inputs.macos_runner || 'macos-26-intel' }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
