@@ -9,6 +9,11 @@ import { setEditorProbe } from "../src/spine/editor.js";
 import { addAnimation } from "../src/spine/write.js";
 import { FIXTURES, loadMini } from "./helpers.js";
 
+const info = (): CliResult => ({
+  command: [], exitCode: 0, seconds: 0, lines: ["Project info: mini", "Spine version: 4.3.26"],
+  warnings: [], errors: [], timedOut: false, raw: "",
+});
+
 /** Fake CLI: exports always return the fixture; imports touch the project and return the given warnings. */
 function fakeCli(importWarnings: string[]): SpineCli {
   const result = (over: Partial<CliResult>): CliResult => ({
@@ -18,7 +23,7 @@ function fakeCli(importWarnings: string[]): SpineCli {
     available: true,
     run: async (args: string[]) => {
       const out = args[args.indexOf("-o") + 1]!;
-      if (!args.includes("-o")) return { command: [], exitCode: 0, seconds: 0, lines: [], warnings: [], errors: [], timedOut: false, raw: "" }; // project info: nothing to report
+      if (!args.includes("-o")) return info();
       if (args.includes("-e")) {
         mkdirSync(out, { recursive: true });
         copyFileSync(join(FIXTURES, "mini.json"), join(out, "mini.json"));
@@ -85,7 +90,7 @@ describe("addAnimation concurrency and unexpected errors (review #4, #10)", () =
       run: async (args: string[]) => {
         const out = args[args.indexOf("-o") + 1]!;
         const base = { command: [], exitCode: 0, seconds: 0, lines: [], warnings: [], errors: [], timedOut: false, raw: "" };
-        if (!args.includes("-o")) return base; // project info (editor version query): nothing to report
+        if (!args.includes("-o")) return info();
         if (args.includes("-e")) {
           exports++;
           mkdirSync(out, { recursive: true });
@@ -115,7 +120,7 @@ describe("addAnimation concurrency and unexpected errors (review #4, #10)", () =
       available: true,
       run: async (args: string[]) => {
         const out = args[args.indexOf("-o") + 1]!;
-        if (!args.includes("-o")) return { command: [], exitCode: 0, seconds: 0, lines: [], warnings: [], errors: [], timedOut: false, raw: "" }; // project info: nothing to report
+        if (!args.includes("-o")) return info();
         const base = { command: [], exitCode: 0, seconds: 0, lines: [], warnings: [], errors: [], timedOut: false, raw: "" };
         if (args.includes("-e")) {
           mkdirSync(out, { recursive: true });
@@ -144,7 +149,7 @@ describe("a rollback that fails", () => {
       available: true,
       run: async (args: string[]) => {
         const out = args[args.indexOf("-o") + 1]!;
-        if (!args.includes("-o")) return base;
+        if (!args.includes("-o")) return info();
         if (args.includes("-e")) {
           mkdirSync(out, { recursive: true });
           const doc = loadMini();
@@ -184,7 +189,7 @@ describe("addAnimation issue filtering (review #5)", () => {
       available: true,
       run: async (args: string[]) => {
         const out = args[args.indexOf("-o") + 1]!;
-        if (!args.includes("-o")) return { command: [], exitCode: 0, seconds: 0, lines: [], warnings: [], errors: [], timedOut: false, raw: "" }; // project info: nothing to report
+        if (!args.includes("-o")) return info();
         mkdirSync(out, { recursive: true });
         copyFileSync(join(dir, "mini.json"), join(out, "mini.json"));
         return { command: [], exitCode: 0, seconds: 0, lines: [], warnings: [], errors: [], timedOut: false, raw: "" };

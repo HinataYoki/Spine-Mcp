@@ -22,7 +22,7 @@ import type { AnimationJson } from "../spine/types.js";
 import { transferAnimation } from "../spine/transfer.js";
 import { addAnimation } from "../spine/write.js";
 import { recordStep } from "../spine/trajectory.js";
-import { guarded, json, livePreview, whole } from "./util.js";
+import { guarded, guardedProject, json, livePreview, whole } from "./util.js";
 import { existsSync, readFileSync } from "node:fs";
 import { readPsd } from "ag-psd";
 import { artQa } from "../spine/artqa.js";
@@ -140,7 +140,7 @@ export function registerWriteTools(server: McpServer, config: Config, cli: Spine
       livePreview, editor, stagingPath, allowUpgrade,
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
-  }, guarded(async ({ project: p, skeleton, source, name, ops, livePreview, apply, replace, loopAnimations, editor: mode, stagingPath: sp, allowUpgrade: up }) => {
+  }, guardedProject(async ({ project: p, skeleton, source, name, ops, livePreview, apply, replace, loopAnimations, editor: mode, stagingPath: sp, allowUpgrade: up }) => {
     const s = pickSkeleton(await loadProject(config, cli, p), skeleton);
     const src = s.doc.animations?.[source];
     if (!src) throw new UserError(`Animation "${source}" not found. Available: ${Object.keys(s.doc.animations ?? {}).join(", ")}`);
@@ -271,7 +271,7 @@ export function registerWriteTools(server: McpServer, config: Config, cli: Spine
       livePreview, editor, stagingPath, allowUpgrade,
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
-  }, guarded(async ({ project: p, skeleton, type, name, breathe: bo, blink: bl, gaze: gz, lookAt: la, followThrough: ft, lipSync: ls, turn: tu, squash: sq, blocking: bk, walk: wk, sway: sw, settle: se, livePreview, apply, replace, editor: mode, stagingPath: sp, allowUpgrade: up }) => {
+  }, guardedProject(async ({ project: p, skeleton, type, name, breathe: bo, blink: bl, gaze: gz, lookAt: la, followThrough: ft, lipSync: ls, turn: tu, squash: sq, blocking: bk, walk: wk, sway: sw, settle: se, livePreview, apply, replace, editor: mode, stagingPath: sp, allowUpgrade: up }) => {
     const s = pickSkeleton(await loadProject(config, cli, p), skeleton);
     let saved: string[] | undefined;
     if (type === "blocking" && bk?.save?.length) {
@@ -475,14 +475,14 @@ export function registerWriteTools(server: McpServer, config: Config, cli: Spine
     description: "Puts a backup back. Dry-run by default; apply backs up the current file first, then restores atomically.",
     inputSchema: { project, backupId: z.string(), apply: z.boolean().optional(), force: z.boolean().optional().describe("Even if open in Spine") },
     annotations: { readOnlyHint: false, destructiveHint: true },
-  }, guarded(async ({ project: p, backupId, apply, force }) => {
+  }, guardedProject(async ({ project: p, backupId, apply, force }) => {
     assertInputPath(p, [".spine"]);
     const entry = listBackups(config, p).find((b) => b.id === backupId);
     if (!entry) throw new UserError(`Backup "${backupId}" not found for ${p}. Use spine_list_backups.`);
     if (entry.sha256 === sha256File(p)) return json({ mode: "noop", note: "The project already matches this backup." });
     if (!apply) return json({ mode: "dry-run", restore: entry, note: "Call again with apply: true to restore. The current file is backed up first." });
     const open = editorStatus(config.spineBin, p);
-    if (open.projectOpen === "likely" && !force) throw new UserError(`${p} looks open in the Spine editor (last project it opened). Close it there first, or pass force: true; ${EDITOR_OPEN_NOTE}`);
+    if ((open.running || open.unknown) && !force) throw new UserError(`${p} may be open in Spine. Close it there first, or pass force: true; ${EDITOR_OPEN_NOTE}`);
     const safety = createBackup(config, p, `before restore of ${backupId}`);
     restoreFile(entry, p);
     recordStep(config, p, { tool: "spine_restore_backup", outcome: "restored", detail: entry.reason, backupId: entry.id });
@@ -518,7 +518,7 @@ export function registerWriteTools(server: McpServer, config: Config, cli: Spine
       editor, stagingPath, allowUpgrade,
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
-  }, guarded(async ({ from, animation, copies, prefer, fromSkeleton, to, toSkeleton, name, map, normalize, retarget, apply, replace, editor: mode, stagingPath: sp, allowUpgrade: up }) => {
+  }, guardedProject(async ({ from, animation, copies, prefer, fromSkeleton, to, toSkeleton, name, map, normalize, retarget, apply, replace, editor: mode, stagingPath: sp, allowUpgrade: up }) => {
     assertInputPath(to, [".spine"]);
     if (copies?.length) {
       const base = pickSkeleton(await loadProject(config, cli, to), toSkeleton);

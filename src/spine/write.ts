@@ -4,7 +4,7 @@ import type { Config } from "../config.js";
 import { createBackup, restoreFile, type BackupEntry } from "./backup.js";
 import { cliFailed, type SpineCli } from "./cli.js";
 import { EDITOR_OPEN_NOTE, EDITOR_UNKNOWN_NOTE, editorStatus, useStaging, type EditorMode, type EditorStatus } from "./editor.js";
-import { resolveStagingPath, stagedWrite, stagingLockKey } from "./staging.js";
+import { resolveStagingPath, stagedWrite } from "./staging.js";
 import { parseProjectInfo } from "./info.js";
 import { compareAnimationAcrossDocs, compareAnimations, exportsEqual } from "./compare.js";
 import type { LivePreview } from "./live-preview.js";
@@ -14,6 +14,7 @@ import { loadSkeletonData } from "./runtime.js";
 import { recordStep } from "./trajectory.js";
 import type { AnimationJson, SkeletonJson } from "./types.js";
 import { validateSkeleton, type Issue } from "./validate.js";
+import { assertUnchanged, withProjectLock } from "./project-lock.js";
 import { fileKey } from "../platform.js";
 
 export interface AddAnimationOptions {
@@ -85,7 +86,7 @@ export async function addAnimation(config: Config, cli: SpineCli, o: AddAnimatio
   if (o.livePreview && o.apply) throw new UserError("livePreview requires apply: false. Omit livePreview when committing keys.");
   const base = { tool: o.trace?.tool ?? "spine_add_animation", detail: o.trace?.detail, animation: o.name.trim() };
   try {
-    const r = await addAnimationTraced(config, cli, o);
+    const r = await withProjectLock(o.project, () => addAnimationTraced(config, cli, o));
     if (r.mode === "applied") {
       recordStep(config, o.project, {
         ...base, outcome: r.staged ? "staged" : "applied", skeleton: r.skeleton, replaced: r.replaced || undefined,
@@ -104,7 +105,7 @@ async function addAnimationTraced(config: Config, cli: SpineCli, o: AddAnimation
   if (o.apply && useStaging(o.editor, status)) {
     // The open editor would not see an in-place write and a later save there would replace it: write a verified copy instead.
     const staging = resolveStagingPath(config, o.project, o.stagingPath);
-    const r = await withProjectLock(stagingLockKey(staging), () => stagedWrite(config, cli, o, staging));
+    const r = await withProjectLock(staging, () => stagedWrite(config, cli, o, staging));
     r.editor = status;
     r.notes = r.notes.filter((n) => n !== EDITOR_NOTE && !n.startsWith("Undo with"));
     r.notes.unshift(status.running
@@ -116,12 +117,12 @@ async function addAnimationTraced(config: Config, cli: SpineCli, o: AddAnimation
     return r;
   }
   // A write saves the project in the pinned editor's format: an older project could no longer be opened by its own editor.
-  const upgrade = o.apply && !o.allowUpgrade ? await versionGap(config, cli, o.project) : null;
-  if (upgrade?.minor) {
+  const upgrade = o.apply ? await versionGap(config, cli, o.project) : null;
+  if (upgrade?.minor && !o.allowUpgrade) {
     throw new UserError(`${o.project} was saved with Spine ${upgrade.from}; writing it saves it as Spine ${upgrade.to}, which Spine ${upgrade.from.split(".").slice(0, 2).join(".")} cannot open. Write a copy (editor: "staging"), or pass allowUpgrade: true if the project is moving to ${upgrade.to}.`);
   }
-  // One write per project at a time: the CLI queue serializes single calls, not read -> backup -> import -> verify.
-  const r = await withProjectLock(fileKey(o.project), () => addAnimationLocked(config, cli, o));
+  assertUnchanged(o.project);
+  const r = await addAnimationLocked(config, cli, o);
   if (upgrade && r.mode === "applied") r.notes.unshift(`The project was saved with Spine ${upgrade.from} and is now in Spine ${upgrade.to} format.`);
   if (status.running) {
     r.editor = status;
@@ -136,32 +137,27 @@ const versions = new Map<string, string | null>();
 /** The editor version the project was last saved with (Spine -i, cached by file state). */
 export async function projectEditorVersion(cli: SpineCli, project: string): Promise<string | null> {
   const st = statSync(project);
-  const key = `${fileKey(project)}|${st.mtimeMs}|${st.size}`;
-  if (!versions.has(key)) versions.set(key, parseProjectInfo((await cli.run(["-i", project])).lines)[0]?.spineVersion ?? null);
+  const key = `${fileKey(project)}|${st.mtimeMs}|${st.ctimeMs}|${st.size}`;
+  if (!versions.has(key)) {
+    const info = await cli.run(["-i", project]);
+    const value = cliFailed(info) ? null : parseProjectInfo(info.lines)[0]?.spineVersion;
+    if (!value || !/^\d+\.\d+(?:\.\d+)?(?:[- ].*)?$/.test(value)) return null;
+    if (versions.size >= 128) versions.clear();
+    versions.set(key, value);
+  }
   return versions.get(key)!;
 }
 
 /** Older project than the pinned editor: `minor` when major.minor differs (the file format changes). */
 async function versionGap(config: Config, cli: SpineCli, project: string): Promise<{ from: string; to: string; minor: boolean } | null> {
-  if (!config.spineVersion) return null;
   const from = await projectEditorVersion(cli, project);
-  if (!from) return null;
+  if (!from || !/^\d+\.\d+/.test(config.spineVersion)) {
+    throw new UserError('Could not verify the saved and pinned Spine versions. Check spine_project_info and SPINE_VERSION or choose editor: "staging".');
+  }
   const num = (v: string) => v.split(/[.-]/).slice(0, 3).map((x) => parseInt(x, 10) || 0);
   const [a, b] = [num(from), num(config.spineVersion)];
   const older = a[0]! < b[0]! || (a[0] === b[0] && (a[1]! < b[1]! || (a[1] === b[1] && a[2]! < b[2]!)));
   return older ? { from, to: config.spineVersion, minor: a[0] !== b[0] || a[1] !== b[1] } : null;
-}
-
-const locks = new Map<string, Promise<unknown>>();
-async function withProjectLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const prev = locks.get(key) ?? Promise.resolve();
-  const run = prev.catch(() => undefined).then(fn);
-  locks.set(key, run);
-  try {
-    return await run;
-  } finally {
-    if (locks.get(key) === run) locks.delete(key);
-  }
 }
 
 class RolledBack extends UserError {}
@@ -212,6 +208,7 @@ export async function addAnimationLocked(config: Config, cli: SpineCli, o: AddAn
   if (blocking.length) throw new UserError(`Not applied: ${blocking.length} error(s) in the new animation: ${blocking.slice(0, 5).map((i) => i.message).join(" | ")}`);
   if (exportCacheDir(config, o.project) !== cacheKey) throw new UserError("The project changed on disk while preparing the change; run again.");
 
+  assertUnchanged(o.project);
   const backup = createBackup(config, o.project, `add_animation ${name}${exists ? " (replace)" : ""}`);
   result.backup = backup;
   const rollback = (why: string): never => {

@@ -49,10 +49,16 @@ export function readProfile(file: string): Profile {
   return { ...raw, name: raw.name ?? basename(file, ".json"), file, tools } as Profile;
 }
 
+// A profile supplies presentation defaults. Decisions to write must come from this request.
+const EXPLICIT_OPTIONS = new Set([
+  "apply", "replace", "allowUpgrade", "force", "overwrite", "update", "restore", "editor", "stagingPath", "livePreview",
+]);
+export const profileOption = (key: string) => !EXPLICIT_OPTIONS.has(key);
+
 export function withProfile<A extends Record<string, unknown>>(config: Config, tool: string, args: A, shadowed: string[] = []): { args: A; defaults: string[] } {
   if (config.profileError) throw new UserError(`SPINE_MCP_PROFILE: ${config.profileError}`);
   // `shadowed`: options the caller chose some other way (a preset), so a profile default must not override them.
-  const defaults = Object.fromEntries(Object.entries(config.profile?.tools[tool] ?? {}).filter(([k]) => !shadowed.includes(k)));
+  const defaults = Object.fromEntries(Object.entries(config.profile?.tools[tool] ?? {}).filter(([k]) => profileOption(k) && !shadowed.includes(k)));
   const given = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
   const applied = Object.keys(defaults).filter((k) => !(k in given));
   return { args: { ...defaults, ...given } as A, defaults: applied };

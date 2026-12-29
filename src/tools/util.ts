@@ -1,6 +1,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { UserError } from "../spine/project.js";
+import { assertInputPath, UserError } from "../spine/project.js";
+import { withProjectLock } from "../spine/project-lock.js";
 
 export const livePreview = z.boolean().optional().describe("Dry-run only. Refresh a separate Spine image sequence.");
 
@@ -23,6 +24,15 @@ export function json(value: unknown, extra: CallToolResult["content"] = []): Cal
 
 export function fail(message: string): CallToolResult {
   return { isError: true, content: [{ type: "text", text: message }] };
+}
+
+/** Acquire the destination before reading the animation that will become the new clip. */
+export function guardedProject<A extends { project: string } | { to: string }>(fn: (args: A) => Promise<CallToolResult>) {
+  return guarded(async (args: A) => {
+    const file = "project" in args ? args.project : args.to;
+    assertInputPath(file, [".spine"]);
+    return withProjectLock(file, () => fn(args));
+  });
 }
 
 /** Wraps a tool handler: expected problems become readable tool errors instead of protocol errors. */
