@@ -27,7 +27,7 @@ export function registerEditorTools(server: McpServer, config: Config, cli: Spin
   }, guarded(async ({ project, staged, animations, skeleton }) => {
     if (project) assertInputPath(project, [".spine"]);
     const status = editorStatus(config.spineBin, project);
-    const notes = status.running ? [EDITOR_OPEN_NOTE] : status.unknown ? [EDITOR_UNKNOWN_NOTE] : ["No Spine editor window is open: write tools write the project directly (with backup and verification)."];
+    const notes = status.running ? [EDITOR_OPEN_NOTE] : status.unknown ? [EDITOR_UNKNOWN_NOTE] : ["No Spine editor window is open. Auto edits continue a pending source in staging, otherwise they write the project directly."];
     if (!project) return json({ ...status, notes });
     const stagedPath = staged ?? stagingPathFor(project);
     if (!existsSync(stagedPath)) {

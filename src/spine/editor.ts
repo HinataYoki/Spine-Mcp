@@ -109,6 +109,6 @@ export function importSteps(staging: string, pending: { skeleton: string; animat
   ];
 }
 
-export const EDITOR_UNKNOWN_NOTE = "Could not read the process list, so whether a Spine editor window is open is unknown: writes go to the verified staging copy (editor: inPlace overrides once you know the editor is closed).";
+export const EDITOR_UNKNOWN_NOTE = "Could not read the process list, so whether a Spine editor window is open is unknown: writes go to the verified staging copy. Restore process detection before using editor: inPlace.";
 
 export const EDITOR_OPEN_NOTE = "A Spine editor window is open. Changes written to a .spine file while it is open in the editor are not picked up by the editor, and saving there afterwards replaces them (Spine forum, spine-editor issue #470; not re-verified on 4.3.26). Reopen the project before editing.";

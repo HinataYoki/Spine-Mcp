@@ -6,7 +6,7 @@ import { assertUnchanged } from "./project-lock.js";
 import { createBackup, sha256File } from "./backup.js";
 import type { SpineCli } from "./cli.js";
 import { compareAnimationAcrossDocs } from "./compare.js";
-import { importSteps, stagingPathFor, stagingStale, editorStatus, useStaging, type EditorMode } from "./editor.js";
+import { importSteps, stagingPathFor, stagingStale, type EditorMode } from "./editor.js";
 import { loadProject, pickSkeleton, UserError } from "./project.js";
 import type { AnimationJson, SkeletonJson } from "./types.js";
 import { addAnimationLocked, type AddAnimationOptions, type AddAnimationResult } from "./write.js";
@@ -28,6 +28,7 @@ interface StagingManifest {
   staging: string;
   sourceHash?: string;
   fileHash?: string;
+  needsRebuild?: boolean;
   entries: StagingEntry[];
 }
 
@@ -49,7 +50,10 @@ function readManifest(config: Config, project: string, staging: string): Staging
   if (existsSync(p)) {
     try {
       const m = JSON.parse(readFileSync(p, "utf8")) as StagingManifest;
-      if (m.project === real(project)) return m;
+      if (m.project === real(project) && m.staging === realFile(staging) && Array.isArray(m.entries) &&
+          m.entries.every(e => typeof e?.skeleton === "string" && typeof e.name === "string" &&
+            e.staged && typeof e.staged === "object" && !Array.isArray(e.staged) &&
+            (e.projectAtWrite === null || typeof e.projectAtWrite === "string"))) return m;
     } catch { /* unreadable: start over */ }
   }
   return { project: real(project), staging: realFile(staging), entries: [] };
@@ -82,18 +86,20 @@ export function resolveStagingPath(config: Config, project: string, wanted?: str
   return staging;
 }
 
-/** Read the verified pending version for cumulative edits without asking for a second staging file. */
+/** Keep the source and its destination together even when the editor closes between edits. */
 export function pendingSource(config: Config, project: string, skeleton: string, source: string,
-  current: AnimationJson | undefined, editor?: EditorMode, wanted?: string): AnimationJson | undefined {
+  doc: SkeletonJson, editor?: EditorMode, wanted?: string): { animation: AnimationJson | undefined; editor?: EditorMode } {
+  const current = Object.hasOwn(doc.animations ?? {}, source) ? doc.animations![source] : undefined;
+  const original = { animation: current, editor };
   const staging = wanted ?? stagingPathFor(project);
-  if (!existsSync(staging) || !useStaging(editor, editorStatus(config.spineBin, project))) return current;
-  resolveStagingPath(config, project, staging);
+  if (editor === "inPlace" || !existsSync(staging)) return original;
   const entry = readManifest(config, project, staging).entries.find(e => e.skeleton === skeleton && e.name === source);
-  if (!entry || JSON.stringify(current) === JSON.stringify(entry.staged)) return current;
+  if (!entry || (current && sameAnimation(doc, source, entry.staged))) return original;
+  resolveStagingPath(config, project, staging);
   if ((current ? JSON.stringify(current) : null) !== entry.projectAtWrite) {
     throw new UserError("Both original and staging changed this animation. Compare the files before continuing.");
   }
-  return entry.staged;
+  return { animation: entry.staged, editor: "staging" };
 }
 
 function sameAnimation(projectDoc: SkeletonJson, name: string, staged: AnimationJson): boolean {
@@ -103,7 +109,18 @@ function sameAnimation(projectDoc: SkeletonJson, name: string, staged: Animation
   return compareAnimationAcrossDocs({ ...projectDoc, animations: { ...projectDoc.animations, [name]: staged } }, projectDoc, name).equal;
 }
 
-/** Sorts the manifest against the project as saved now: pending stays, imported and changed entries leave the manifest. */
+/** A verified edit of an already imported clip supersedes that entry, not other pending clips. */
+export function retireImported(config: Config, o: AddAnimationOptions, skeleton: string, before: SkeletonJson): void {
+  const staging = o.stagingPath ?? stagingPathFor(o.project);
+  if (!existsSync(staging)) return;
+  const m = readManifest(config, o.project, staging);
+  const entry = m.entries.find(e => e.skeleton === skeleton && e.name === o.name.trim());
+  if (!entry || !sameAnimation(before, entry.name, entry.staged)) return;
+  resolveStagingPath(config, o.project, staging);
+  writeManifest(config, { ...m, needsRebuild: true, entries: m.entries.filter(e => e !== entry) });
+}
+
+/** Classify entries without mutating the manifest during read-only checks. */
 async function classify(config: Config, cli: SpineCli, project: string, m: StagingManifest) {
   const proj = await loadProject(config, cli, project);
   const pending: StagingEntry[] = [], imported: string[] = [], changed: string[] = [];
@@ -134,8 +151,8 @@ export async function stagingState(config: Config, cli: SpineCli, project: strin
   return { pending: groups(c.pending), imported: c.imported, changed: c.changed };
 }
 
-/** Build in private storage and publish only after every pending clip has verified. */
-export async function stagedWrite(config: Config, cli: SpineCli, o: AddAnimationOptions, staging: string): Promise<AddAnimationResult> {
+/** Apply the same pending-name and source-conflict checks in previews and commits. */
+export async function stagingPlan(config: Config, cli: SpineCli, o: AddAnimationOptions, staging: string) {
   resolveStagingPath(config, o.project, staging);
   const name = o.name.trim();
   const m = readManifest(config, o.project, staging);
@@ -146,9 +163,14 @@ export async function stagedWrite(config: Config, cli: SpineCli, o: AddAnimation
   if (c.changed.length) throw new UserError("The original changed pending animations. Compare before editing: " + c.changed.join(", "));
   const pending = c.pending.find(same);
   if (pending && !o.replace) throw new UserError("Already staged. Pass replace: true to edit that animation.");
+  return { m, c, skeleton, name, original, pending, keep: c.pending.filter(e => !same(e)) };
+}
+
+/** Build in private storage and publish only after every pending clip has verified. */
+export async function stagedWrite(config: Config, cli: SpineCli, o: AddAnimationOptions, staging: string): Promise<AddAnimationResult> {
+  const { m, c, skeleton, name, original, pending, keep } = await stagingPlan(config, cli, o, staging);
   const sourceHash = sha256File(o.project);
-  const stale = !existsSync(staging) || m.sourceHash !== sourceHash;
-  const keep = c.pending.filter(e => !same(e));
+  const stale = !existsSync(staging) || m.needsRebuild || m.sourceHash !== sourceHash;
   const carried: string[] = [];
   const build = join(config.workDir, "editor-staging", "build-" + randomUUID() + ".spine");
   const next = join(dirname(staging), ".spine-mcp-" + randomUUID() + ".tmp");
@@ -181,8 +203,9 @@ export async function stagedWrite(config: Config, cli: SpineCli, o: AddAnimation
     } else {
       copyFileSync(next, staging, constants.COPYFILE_EXCL);
     }
-    writeManifest(config, { ...m, staging: realFile(staging), fileHash, sourceHash, entries });
+    writeManifest(config, { project: real(o.project), staging: realFile(staging), fileHash, sourceHash, entries });
     result.project = staging;
+    if (pending) result.replaced = true;
     result.staged = {
       project: o.project, stagedProject: staging, reused: !stale, pending: groups(entries),
       ...(carried.length ? { carried } : {}), ...(c.imported.length ? { imported: c.imported } : {}),

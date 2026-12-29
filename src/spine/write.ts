@@ -5,7 +5,7 @@ import type { Config } from "../config.js";
 import { createBackup, restoreFile, type BackupEntry } from "./backup.js";
 import { cliFailed, type SpineCli } from "./cli.js";
 import { EDITOR_OPEN_NOTE, EDITOR_UNKNOWN_NOTE, editorStatus, useStaging, type EditorMode, type EditorStatus } from "./editor.js";
-import { resolveStagingPath, stagedWrite } from "./staging.js";
+import { resolveStagingPath, retireImported, stagingPlan, stagedWrite } from "./staging.js";
 import { parseProjectInfo } from "./info.js";
 import { compareAnimationAcrossDocs, compareAnimations, exportsEqual } from "./compare.js";
 import type { LivePreview } from "./live-preview.js";
@@ -119,6 +119,7 @@ async function addAnimationTraced(config: Config, cli: SpineCli, o: AddAnimation
       : "Written and verified in the staging copy (editor: staging); the original was not touched.");
     return r;
   }
+  const plan = staging ? await stagingPlan(config, cli, o, staging) : null;
   // A write saves the project in the pinned editor's format: an older project could no longer be opened by its own editor.
   const upgrade = o.apply ? await versionGap(config, cli, o.project) : null;
   if (upgrade?.minor && !o.allowUpgrade) {
@@ -126,12 +127,16 @@ async function addAnimationTraced(config: Config, cli: SpineCli, o: AddAnimation
   }
   assertUnchanged(o.project);
   const r = await addAnimationLocked(config, cli, o);
+  if (plan?.pending) {
+    r.replaced = true;
+    r.notes.push("Continuing a pending animation in the same staging file. Import it before editing the original.");
+  }
   r.destination = staging ? { mode: "staging", file: staging } : { mode: "inPlace", file: o.project };
   if (upgrade && r.mode === "applied") r.notes.unshift(`The project was saved with Spine ${upgrade.from} and is now in Spine ${upgrade.to} format.`);
   if (status.running) {
     r.editor = status;
     if (r.mode === "applied") r.notes.unshift(EDITOR_OPEN_NOTE);
-    else if (o.editor !== "inPlace") r.notes.push("A Spine editor window is open: apply: true will write a verified staging copy for Import Project instead of the original (editor: inPlace overrides).");
+    else if (o.editor !== "inPlace") r.notes.push("A Spine editor window is open: apply: true will write a verified staging copy for Import Project.");
   }
   return r;
 }
@@ -266,7 +271,11 @@ export async function addAnimationLocked(config: Config, cli: SpineCli, o: AddAn
     if (result.verification.differences.length) rollback(`Verification failed: ${result.verification.differences.slice(0, 5).join(" | ")}.`);
 
     result.mode = "applied";
-    if (backup) result.notes.push(EDITOR_NOTE, `Undo with spine_restore_backup (backupId ${backup.id}).`);
+    if (backup) {
+      result.notes.push(EDITOR_NOTE, `Undo with spine_restore_backup (backupId ${backup.id}).`);
+      try { retireImported(config, o, target.name, target.doc); }
+      catch (e) { result.notes.push("Write verified. Check the staging record before reusing it: " + (e as Error).message); }
+    }
     return result;
   }
 }

@@ -29,10 +29,9 @@ export function registerAnimationEditTools(server: McpServer, config: Config, cl
     annotations: { readOnlyHint: false, destructiveHint: false },
   }, guardedProject(async ({ source, edits, ...args }) => {
     const s = pickSkeleton(await loadProject(config, cli, args.project), args.skeleton);
-    const base = pendingSource(config, args.project, s.name, source, Object.hasOwn(s.doc.animations ?? {}, source)
-      ? s.doc.animations![source] : undefined, args.editor, args.stagingPath);
+    const { animation: base, editor } = pendingSource(config, args.project, s.name, source, s.doc, args.editor, args.stagingPath);
     if (!base) throw new UserError(`Animation "${source}" not found.`);
     const animation = editAnimation(base, edits as KeyframeEdit[]);
-    return json(await addAnimation(config, cli, { ...args, animation, trace: { tool: "spine_edit_animation", detail: `${source}: ${edits.length} edits` } }));
+    return json(await addAnimation(config, cli, { ...args, animation, editor, trace: { tool: "spine_edit_animation", detail: `${source}: ${edits.length} edits` } }));
   }));
 }

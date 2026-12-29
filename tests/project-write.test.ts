@@ -140,3 +140,75 @@ it("keeps the previous draft after a source conflict and restores a .bak through
   expect((await call("spine_restore_backup", { backupId: real.backup.id, apply: true })).mode).toBe("restored");
   expect(pose()).toEqual([33, -4]);
 });
+
+it("keeps a pending source and its destination together across editor close and import", async () => {
+  const { config, edit, pose, project, call, dir } = fixture();
+  setEditorProbe({ processes: () => null, settingsDir: config.workDir });
+  const a = await edit("head", "rotate", { value: 10 });
+  setEditorProbe({ processes: () => [] });
+  const preview = await edit("hip", "translate", { y: -11 }, { apply: false });
+  expect(preview.destination).toEqual({ mode: "staging", file: a.project });
+  expect(pose(a.project)).toEqual([10, -4]);
+  const b = await edit("hip", "translate", { y: -11 }, { editor: "auto" });
+  expect(b.destination).toEqual(preview.destination);
+  expect(pose(a.project)).toEqual([10, -11]);
+  expect(pose()).toEqual([6, -4]);
+  const derived = await call("spine_derive_animation", {
+    name: "idle", source: "idle", ops: [{ op: "scaleValues", factor: 2, kinds: ["rotate"] }], replace: true, apply: true,
+  });
+  expect(derived.destination).toEqual(preview.destination);
+  expect(pose(a.project)).toEqual([20, -11]);
+  expect(pose()).toEqual([6, -4]);
+  copyFileSync(a.project, project);
+  const c = await edit("hip", "translate", { y: -8 });
+  expect(c.destination).toEqual({ mode: "inPlace", file: project });
+  expect(pose()).toEqual([20, -8]);
+  const d = await edit("head", "rotate", { value: 15 });
+  expect(d.destination).toEqual(c.destination);
+  expect(pose()).toEqual([15, -8]);
+  expect(readdirSync(dir).filter(p => p.endsWith(".spine"))).toHaveLength(2);
+});
+
+it("checks names that only exist in staging on dry-run and apply", async () => {
+  const { edit, doc } = fixture();
+  const first = await edit("head", "rotate", { value: 10 }, { name: "candidate", editor: "staging", replace: false });
+  const args = { source: "candidate", name: "candidate", replace: false };
+  for (const apply of [false, true]) {
+    await expect(edit("head", "rotate", { value: 12 }, { ...args, apply })).rejects.toThrow(/Already staged/);
+    const ok = await edit("head", "rotate", { value: 12 }, { ...args, apply, replace: true });
+    expect(ok.destination.file).toBe(first.project);
+    expect(ok.replaced).toBe(true);
+  }
+  expect(doc().animations?.candidate).toBeUndefined();
+});
+
+it("refuses a staging file whose tracking entries are damaged", async () => {
+  const { edit, config, call, pose } = fixture();
+  const first = await edit("head", "rotate", { value: 10 }, { editor: "staging" });
+  const cache = join(config.workDir, "editor-staging");
+  const file = join(cache, readdirSync(cache).find(p => p.endsWith(".json"))!);
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), entries: [null] }));
+  await expect(call("spine_editor_status")).rejects.toThrow(/Staging conflict/);
+  await expect(edit("head", "rotate", { value: 12 }, { editor: "staging" })).rejects.toThrow(/Staging conflict/);
+  expect(pose(first.project)).toEqual([10, -4]);
+  expect(pose()).toEqual([6, -4]);
+});
+
+it("retires just the imported clip and carries a separate pending animation forward", async () => {
+  const { project, doc, edit, pose, call } = fixture();
+  const draft = await edit("head", "rotate", { value: 10 }, { editor: "staging" });
+  await edit("head", "rotate", { value: 31 }, { editor: "staging", name: "wave", replace: false });
+  const imported = doc();
+  imported.animations!.idle = doc(draft.project).animations!.idle!;
+  writeFileSync(project, JSON.stringify(imported));
+  await edit("hip", "translate", { y: -8 });
+  expect(pose()).toEqual([10, -8]);
+  const status = await call("spine_editor_status");
+  expect(status.pending[0].animations).toEqual(["wave"]);
+  expect(status.changed).toEqual([]);
+  const wave = await edit("hip", "translate", { y: -12 }, { source: "wave", name: "wave" });
+  expect(wave.project).toBe(draft.project);
+  expect(pose(wave.project)).toEqual([10, -8]);
+  expect(doc(wave.project).animations!.wave!.bones!.head!.rotate![1]!.value).toBe(31);
+  expect(doc().animations?.wave).toBeUndefined();
+});

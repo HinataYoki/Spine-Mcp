@@ -37,7 +37,7 @@ function writingCli(warnOn?: string): SpineCli & { calls: string[][] } {
     run: async (args: string[]) => {
       calls.push(args);
       const out = args[args.indexOf("-o") + 1]!;
-      if (!args.includes("-o")) return ok();
+      if (!args.includes("-o")) return ok({ lines: ["Project info: mini", "Spine version: 4.3.26"] });
       if (args.includes("-e")) {
         mkdirSync(out, { recursive: true });
         const doc = loadMini();

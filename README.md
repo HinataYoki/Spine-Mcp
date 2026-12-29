@@ -64,7 +64,7 @@ npm run build
 
 ### 能否直接修改原工程
 
-可以。保存并关闭目标工程，使用 `editor: "inPlace"` 修改同一路径。保留动作名时显式传 `replace: true`，先试算核对 `destination`，再传 `apply: true`。打开编辑器时 `auto` 复用一份受保护的暂存，继续传原路径即可。预览和备份都在工作缓存内，备份文件后缀为 `.bak`。见[连续修改示例](docs/USAGE.md#连续修改同一个文件)。
+可以。保存并关闭目标工程，使用 `editor: "inPlace"` 修改同一路径。保留动作名时显式传 `replace: true`，先试算核对 `destination`，再传 `apply: true`。打开编辑器时 `auto` 复用一份受保护的暂存，继续传原路径即可。关闭编辑器后，编辑或派生待导入动作仍会沿用这份暂存。预览和备份都在工作缓存内，备份文件后缀为 `.bak`。见[连续修改示例](docs/USAGE.md#连续修改同一个文件)。
 
 ## Spine Editor Skill
 
